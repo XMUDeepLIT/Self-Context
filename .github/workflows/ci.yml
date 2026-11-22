@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Scan clean release sources for private artifacts and credentials
+        run: python3 -B scripts/check_release.py
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.9"
@@ -26,8 +28,6 @@ jobs:
           uv run --project environments/clm --no-sync harbor --help
       - name: Check formatting, lint and offline tests
         run: make check
-      - name: Scan release sources for private artifacts and credentials
-        run: uv run --no-sync python -B scripts/check_release.py
       - name: Build source and wheel distributions
         run: uv run --no-sync python -m build
       - name: Test extracted source distribution

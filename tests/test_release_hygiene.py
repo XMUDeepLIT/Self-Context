@@ -115,6 +115,14 @@ def test_runtime_gitignore_preserves_nested_source_data(tmp_path):
     assert set(result.stdout.splitlines()) == set(artifacts)
 
 
+def test_ci_scans_checkout_before_dependency_installation():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert workflow.index("run: python3 -B scripts/check_release.py") < (
+        workflow.index("run: sh scripts/setup.sh --native")
+    )
+
+
 def test_private_environment_and_weights_are_rejected(tmp_path):
     (tmp_path / ".env").write_text("")
     (tmp_path / "model.safetensors").write_bytes(b"fixture")
