@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Scan release files for private and generated artifacts."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+from typing import NotRequired, TypedDict
+
+IGNORED = {"__pycache__", ".pytest_cache", ".ruff_cache", ".git"}
+PRIVATE_DIRS = {
+    "outputs",
+    "jobs",
+    "workspaces",
+    "node_modules",
+    ".venv",
+    "models",
+}
+CREDENTIAL = re.compile(
+    "(?:(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}|ghp_[A-Za-"
+    "z0-9]{30,}|(?<![A-Za-z0-9_-])(?:github_pat_[A-Za-z0-9_]{30,}|"
+    "hf_[A-Za-z0-9]{25,}|e2b_[A-Za-z0-9_-]{20,})|"
+    "-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
+    "(?i:(?:api_key|token|password|secret))\\s*[:=]\\s*['\\\"][A"
+    "-Za-z0-9_+/=-]{24,}['\\\"])"
+)
+WEIGHTS = {".safetensors", ".pt", ".pth", ".bin"}
+
+
+class ReleaseProblem(TypedDict):
+    """A source file needing attention before distribution."""
+
+    path: str
+    reason: str
+    line: NotRequired[int]
+
+
+class ReleaseReport(TypedDict):
+    """Source inventory and detected private or generated artifacts."""
+
+    status: str
+    files_checked: int
+    problems: list[ReleaseProblem]
+
+
+def inspect(root: Path) -> ReleaseReport:
+    """Scan release files without printing potential credential values.
+
+    Args:
+        root: Directory containing the source distribution.
+
+    Returns:
+        File count and a list of paths requiring review.
+    """
+    if not root.is_dir():
+        return {
+            "status": "FAIL",
+            "files_checked": 0,
+            "problems": [
+                {"path": str(root), "reason": "Release root is not a directory"}
+            ],
+        }
+    problems: list[ReleaseProblem] = []
+    checked = 0
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if any(part in IGNORED for part in relative.parts):
+            continue
+        if path.is_symlink():
+            problems.append(
+                {"path": str(relative), "reason": "Symlink in source release"}
+            )
+            continue
+        if path.is_dir():
+            if path.name in PRIVATE_DIRS:
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "reason": "Runtime artifact directory",
+                    }
+                )
+            continue
+        if not path.is_file():
+            continue
+        checked += 1
+        if path.suffix in WEIGHTS or path.name.endswith(".jsonl.gz"):
+            problems.append(
+                {
+                    "path": str(relative),
+                    "reason": "Weights or compressed run data",
+                }
+            )
+        if path.name.startswith(".env") and path.name != ".env.example":
+            problems.append(
+                {"path": str(relative), "reason": "Private environment file"}
+            )
+        if path.stat().st_size > 5_000_000:
+            problems.append(
+                {
+                    "path": str(relative),
+                    "reason": "Review file larger than 5 MB",
+                }
+            )
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            if CREDENTIAL.search(line):
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "line": number,
+                        "reason": (
+                            "Possible embedded credential; value withheld"
+                        ),
+                    }
+                )
+    return {
+        "status": "PASS" if not problems else "FAIL",
+        "files_checked": checked,
+        "problems": problems,
+    }
+
+
+def main() -> int:
+    """Print the source inventory and return a nonzero status for problems."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root", type=Path, default=Path(__file__).resolve().parents[1]
+    )
+    args = parser.parse_args()
+    report = inspect(args.root.resolve())
+    print(json.dumps(report, indent=2))
+    return int(report["status"] != "PASS")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

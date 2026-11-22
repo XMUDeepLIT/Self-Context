@@ -1,0 +1,7 @@
+#!/bin/sh
+# Spell benchmark API from an unpacked offline bundle, using the TB launcher JVM flags.
+# Set SPELL_R to the unpacked spell directory on local disk to reduce JVM startup time.
+R=${SPELL_R:-/tmp/spell-bcp-$(id -u)/spell}
+exec "$R/jre/bin/java" ${SPELL_JAVA_OPTS:--Xmx1g -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss8m} \
+  -cp "$R/classes:$R/src:$R/resources:$R/config/spl-lib:$R/lib/*" \
+  clojure.main -m spell.benchmark-api "$@"

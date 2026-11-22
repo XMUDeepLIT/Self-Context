@@ -1,0 +1,591 @@
+"""Serve independent harness and provider protocols."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import secrets
+import time
+from collections.abc import Mapping
+from contextlib import asynccontextmanager
+from copy import deepcopy
+from dataclasses import dataclass, field
+
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from treeflow.proxy.adapters import (
+    build_openai_response,
+    parse_anthropic_request,
+    parse_openai_request,
+)
+from treeflow.proxy.disconnect import CancelOnDisconnect
+from treeflow.proxy.pipeline import passthrough_openai, run_turn
+from treeflow.proxy.ptypes import MODES, pick_mode
+from treeflow.proxy.record import Recorder
+from treeflow.proxy.rewrite import DEFAULT_BUDGET
+from treeflow.proxy.session import SessionStore
+from treeflow.proxy.settings import (
+    ContextSettings,
+    current_settings,
+    use_settings,
+)
+from treeflow.proxy.upstream import UpstreamError
+
+from .protocols import ProtocolError, codec_for
+from .providers import (
+    AnthropicBackend,
+    ModelBackend,
+    OpenAIBackend,
+    ProviderError,
+    WireTrace,
+)
+from .providers.checkpoint import SessionCheckpoint
+from .providers.metadata import reconcile_stop, restore_usage_details
+from .providers.native_anthropic import (
+    BoundAnthropicBackend,
+    NativeSidecar,
+    ResolvedStore,
+)
+from .providers.relay import relay_openai
+from .providers.sse import anthropic_stream, openai_stream
+from .providers.transport import HTTPTransport
+
+
+@dataclass(frozen=True)
+class GatewayConfig:
+    """Provider transport and app-local context policy for one gateway."""
+
+    provider: str = "openai"
+    base_url: str = "http://127.0.0.1:8000/v1"
+    api_key: str = field(default="EMPTY", repr=False)
+    model: str = ""
+    max_tokens: int | None = None
+    anthropic_version: str = "2023-06-01"
+    timeout: float = 900
+    default_mode: str = "treeflow2"
+    budget: int = DEFAULT_BUDGET
+    audit_dir: str = ""
+    trace_path: str | None = None
+    gateway_api_key: str = field(default="", repr=False)
+    session_file: str | None = None
+    snapshot_interval: float = 60
+    context_settings: ContextSettings = field(default_factory=current_settings)
+    provider_extra: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        """Validate the periodic session checkpoint interval."""
+        if (
+            not math.isfinite(self.snapshot_interval)
+            or self.snapshot_interval <= 0
+        ):
+            raise ValueError(
+                "Session snapshot_interval must be finite and positive"
+            )
+
+    @classmethod
+    def from_environment(
+        cls, environ: Mapping[str, str] | None = None
+    ) -> GatewayConfig:
+        """Convert launch configuration once without changing process state."""
+        environ = os.environ if environ is None else environ
+        provider = environ.get("SELF_CONTEXT_PROVIDER", "openai")
+        try:
+            provider_extra = json.loads(
+                environ.get("TREEFLOW_UPSTREAM_EXTRA") or "{}"
+            )
+        except (TypeError, ValueError):
+            if provider == "anthropic":
+                raise ValueError(
+                    "TREEFLOW_UPSTREAM_EXTRA must be a JSON object"
+                ) from None
+            provider_extra = {}
+        if not isinstance(provider_extra, dict):
+            # This validates a decoded environment string, not a Python API
+            # type.
+            raise ValueError("TREEFLOW_UPSTREAM_EXTRA must be a JSON object")  # noqa: TRY004
+        return cls(
+            provider=environ.get("SELF_CONTEXT_PROVIDER", "openai"),
+            base_url=environ.get(
+                "TREEFLOW_UPSTREAM_URL", "http://127.0.0.1:8000/v1"
+            ),
+            api_key=environ.get("TREEFLOW_UPSTREAM_KEY", "EMPTY"),
+            model=environ.get("TREEFLOW_UPSTREAM_MODEL", ""),
+            max_tokens=int(environ["SELF_CONTEXT_ANTHROPIC_MAX_TOKENS"])
+            if environ.get("SELF_CONTEXT_ANTHROPIC_MAX_TOKENS")
+            else None,
+            anthropic_version=environ.get(
+                "SELF_CONTEXT_ANTHROPIC_VERSION", "2023-06-01"
+            ),
+            timeout=float(environ.get("TREEFLOW_UPSTREAM_TIMEOUT", "900")),
+            default_mode=environ.get("TREEFLOW_MODE", "treeflow2"),
+            budget=int(environ.get("TREEFLOW_BUDGET", str(DEFAULT_BUDGET))),
+            audit_dir=environ.get("TREEFLOW_AUDIT_DIR", ""),
+            trace_path=environ.get("TREEFLOW_TRACE"),
+            gateway_api_key=environ.get("GATEWAY_API_KEY", ""),
+            session_file=environ.get("TREEFLOW_SESSION_FILE")
+            or (
+                environ["TREEFLOW_TRACE"] + ".sessions.pkl"
+                if environ.get("TREEFLOW_TRACE")
+                else None
+            ),
+            snapshot_interval=float(
+                environ.get("TREEFLOW_SESSION_SNAPSHOT_INTERVAL", "60")
+            ),
+            context_settings=ContextSettings.from_environment(environ),
+            provider_extra=provider_extra,
+        )
+
+    @classmethod
+    def from_env(cls) -> GatewayConfig:
+        """Read process configuration for the uvicorn factory entry point."""
+        return cls.from_environment()
+
+
+def _error(wire: str, status: int, message: str):
+    """Build a payload-free error in the harness's wire protocol."""
+    kind = (
+        "authentication_error"
+        if status == 401
+        else "invalid_request_error"
+        if status == 400
+        else "api_error"
+    )
+    payload = {"error": {"type": kind, "message": message}}
+    if wire == "anthropic":
+        payload["type"] = "error"
+    return JSONResponse(payload, status_code=status)
+
+
+class ContextPolicyMiddleware:
+    """Keep app policy bound through response streaming and cancellation."""
+
+    def __init__(self, app: ASGIApp, *, settings: ContextSettings) -> None:
+        """Bind the app's immutable policy without changing process defaults."""
+        self.app = app
+        self.settings = settings
+
+    async def __call__(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        """Scope policy over the full ASGI exchange, including SSE cleanup."""
+        with use_settings(self.settings):
+            await self.app(scope, receive, send)
+
+
+def create_app(
+    config: GatewayConfig | None = None,
+    *,
+    backend: ModelBackend | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
+    """Create an isolated gateway; injected backends remain caller-owned."""
+    config = config or GatewayConfig.from_env()
+    if config.provider not in ("openai", "anthropic"):
+        raise ValueError("Provider must be openai or anthropic")
+    audit = WireTrace(config.audit_dir)
+    store, recorder = SessionStore(), Recorder(config.trace_path)
+    native_bindings: dict[str, dict[str, list[dict]]] = {}
+    checkpoint = SessionCheckpoint(
+        store,
+        native_bindings,
+        config.session_file
+        or (config.trace_path + ".sessions.pkl" if config.trace_path else None),
+        config.snapshot_interval,
+    )
+
+    owned = backend is None
+    if backend is None:
+        options = {
+            "base_url": config.base_url,
+            "api_key": config.api_key,
+            "timeout": config.timeout,
+            "transport": transport,
+            "trace": audit,
+        }
+        if config.provider == "openai":
+            backend = OpenAIBackend(
+                model=config.model,
+                runtime=config.context_settings.runtime,
+                extra=config.provider_extra,
+                **options,
+            )
+        else:
+            if config.max_tokens is None:
+                raise ValueError(
+                    "SELF_CONTEXT_ANTHROPIC_MAX_TOKENS is required"
+                )
+            # The backend's transport contract is distinct from HTTPX's
+            # injection.
+
+            http = HTTPTransport(
+                version=config.anthropic_version,
+                retries=config.context_settings.runtime.upstream_retries,
+                **options,
+            )
+            backend = AnthropicBackend(
+                model=config.model,
+                max_tokens=config.max_tokens,
+                transport=http,
+                extra=config.provider_extra,
+            )
+
+    @asynccontextmanager
+    async def lifespan(unused_app):
+        """Own checkpoint scheduling and release gateway-owned transports."""
+        try:
+            await checkpoint.start()
+            yield
+        finally:
+            try:
+                await checkpoint.stop()
+            finally:
+                if owned:
+                    await backend.aclose()
+
+    app = FastAPI(title="Self-Context gateway", lifespan=lifespan)
+    app.add_middleware(CancelOnDisconnect)
+    app.add_middleware(
+        ContextPolicyMiddleware, settings=config.context_settings
+    )
+    app.state.store, app.state.recorder, app.state.provider = (
+        store,
+        recorder,
+        backend,
+    )
+    app.state.config, app.state.audit = config, audit
+    app.state.context_settings = config.context_settings
+    app.state.checkpoint, app.state.native_bindings = (
+        checkpoint,
+        native_bindings,
+    )
+
+    def authorized(request: Request, wire: str) -> bool:
+        """Compare harness credentials without exposing provider credentials."""
+        if not config.gateway_api_key:
+            return True
+        scheme, _, token = request.headers.get("authorization", "").partition(
+            " "
+        )
+        supplied = token if scheme.lower() == "bearer" else ""
+        if wire == "anthropic":
+            supplied = request.headers.get("x-api-key") or supplied
+        return secrets.compare_digest(
+            supplied.encode(), config.gateway_api_key.encode()
+        )
+
+    def prepare(req, request):
+        """Resolve context mode and attach explicit session hints."""
+        req.model, req.mode = pick_mode(
+            req.model,
+            request.headers.get("x-treeflow-mode"),
+            config.default_mode,
+        )
+        req.session_key_hint = request.headers.get("x-treeflow-session")
+        req.episode_key = request.headers.get(
+            "x-treeflow-episode"
+        ) or request.headers.get("x-session-id")
+        return req
+
+    async def native_anthropic(body, request):
+        # Keep native thinking, cache directives, and tool error flags on the
+        # Anthropic wire.
+        """Relay native Anthropic passthrough while recording its session."""
+        req = prepare(parse_anthropic_request(body), request)
+        session, match = store.resolve(
+            req.messages,
+            req.mode,
+            req.model,
+            req.system,
+            [tool.name for tool in req.tools],
+            hint=req.session_key_hint,
+            episode=req.episode_key,
+        )
+        session.n_turns += 1
+        status, payload = await backend.native_raw(body)
+        if status < 400:
+            codec_for("anthropic").decode_response(payload)
+            store.register(
+                session,
+                req.messages,
+                {"role": "assistant", "content": payload["content"]},
+            )
+        usage = payload.get("usage", {}) if isinstance(payload, dict) else {}
+        recorder.turn(
+            {
+                "ts": time.time(),
+                "wire": "anthropic",
+                "mode": req.mode,
+                "session_id": session.session_id,
+                "session_match": match,
+                "turn": session.n_turns,
+                "upstream_status": status,
+                "prompt_tokens": sum(
+                    usage.get(key, 0)
+                    for key in (
+                        "input_tokens",
+                        "cache_read_input_tokens",
+                        "cache_creation_input_tokens",
+                    )
+                ),
+                "completion_tokens": usage.get("output_tokens", 0),
+            }
+        )
+        return (
+            status,
+            payload,
+            {
+                "X-TreeFlow-Mode": req.mode,
+                "X-TreeFlow-Session": session.session_id,
+                "X-TreeFlow-Match": match,
+            },
+        )
+
+    async def native_method(body: dict, canonical, request: Request):
+        # Resolve the portable request and bind native state to the resulting
+        # session.
+        """Run context management with native Anthropic payload bindings."""
+        sidecar = NativeSidecar(body, canonical)
+        req = prepare(parse_openai_request(sidecar.core_request()), request)
+        session, match = store.resolve(
+            req.messages,
+            req.mode,
+            req.model,
+            req.system,
+            [tool.name for tool in req.tools],
+            hint=req.session_key_hint,
+            episode=req.episode_key,
+        )
+        for sid in list(native_bindings):
+            if store.get(sid) is None:
+                native_bindings.pop(sid)
+        remembered = native_bindings.setdefault(session.session_id, {})
+        sidecar.remembered = remembered.copy()
+        bound = BoundAnthropicBackend(backend, sidecar)
+        result = await run_turn(
+            req,
+            ResolvedStore(store, session, match),
+            bound,
+            recorder,
+            config.budget,
+        )
+        sidecar.update_bindings(remembered)
+        core = result.raw_openai or build_openai_response(
+            result.commit,
+            req,
+            result.reply.prompt_tokens,
+            result.reply.completion_tokens,
+        )
+        payload = sidecar.harness_response(core)
+        return (
+            200,
+            payload,
+            {
+                "X-TreeFlow-Mode": result.mode,
+                "X-TreeFlow-Session": result.session_id,
+                "X-TreeFlow-Match": result.session_match,
+            },
+        )
+
+    async def handle(request: Request, wire: str):
+        """Validate, dispatch, and record one harness request."""
+        if not authorized(request, wire):
+            return _error(wire, 401, "Invalid gateway credentials")
+        body, payload = None, None
+        try:
+            try:
+                body = await request.json()
+            except (ValueError, UnicodeError):
+                raise ProtocolError("Expected a JSON request object") from None
+            audit.write(
+                "audit.jsonl", stage="request", wire=wire, harness_request=body
+            )
+            codec = codec_for(wire)
+            canonical = codec.decode_request(body)
+            _, mode = pick_mode(
+                canonical.model,
+                request.headers.get("x-treeflow-mode"),
+                config.default_mode,
+            )
+            if wire == "anthropic" and backend.protocol == "anthropic":
+                if mode == "passthrough":
+                    status, payload, headers = await native_anthropic(
+                        body, request
+                    )
+                else:
+                    status, payload, headers = await native_method(
+                        body, canonical, request
+                    )
+            else:
+                core_body = codec_for("openai").encode_request(canonical)
+                req = prepare(parse_openai_request(core_body), request)
+                # Relay native OpenAI passthrough SSE bytes.
+                if (
+                    wire == "openai"
+                    and backend.protocol == "openai"
+                    and mode == "passthrough"
+                    and canonical.stream
+                ):
+                    return await relay_openai(
+                        req, body, backend, store, recorder, audit
+                    )
+                if mode == "passthrough":
+                    req.raw_body = (
+                        dict(core_body, stream=False)
+                        if canonical.stream
+                        else core_body
+                    )
+                    status, payload, result = await passthrough_openai(
+                        req, store, backend, recorder
+                    )
+                else:
+                    # Validate target generation settings before running the
+                    # context pipeline.
+                    if backend.protocol != wire:
+
+                        target_request = deepcopy(canonical)
+                        if (
+                            backend.protocol == "anthropic"
+                            and target_request.max_tokens is None
+                        ):
+                            target_request.max_tokens = backend.max_tokens
+                        codec_for(backend.protocol).encode_request(
+                            target_request
+                        )
+                    result = await run_turn(
+                        req, store, backend, recorder, config.budget
+                    )
+                    status = 200
+                    payload = result.raw_openai or build_openai_response(
+                        result.commit,
+                        req,
+                        result.reply.prompt_tokens,
+                        result.reply.completion_tokens,
+                    )
+                headers = (
+                    {}
+                    if result is None
+                    else {
+                        "X-TreeFlow-Mode": result.mode,
+                        "X-TreeFlow-Session": result.session_id,
+                        "X-TreeFlow-Match": result.session_match,
+                    }
+                )
+                if (
+                    status < 400
+                    and result is not None
+                    and (wire != "openai" or backend.protocol != "openai")
+                ):
+                    payload = reconcile_stop(
+                        restore_usage_details(payload, result.upstream_raws)
+                    )
+                if status < 400 and wire != "openai":
+                    payload = codec.encode_response(
+                        codec_for("openai").decode_response(payload)
+                    )
+            if status < 400 and not isinstance(payload, dict):
+                raise ProviderError(502, "Model provider returned invalid JSON")
+            audit.write(
+                "audit.jsonl",
+                wire=wire,
+                harness_request=body,
+                harness_response=payload,
+                status=status,
+            )
+            if status >= 400:
+                return _error(wire, status, "Model provider request failed")
+            if canonical.stream:
+                options = canonical.stream_options
+                include_usage = (
+                    options is not None and options.include_usage is True
+                )
+                stream = (
+                    openai_stream(payload, include_usage=include_usage)
+                    if wire == "openai"
+                    else anthropic_stream(payload)
+                )
+                return StreamingResponse(
+                    stream, media_type="text/event-stream", headers=headers
+                )
+            return JSONResponse(payload, status_code=status, headers=headers)
+        except ProtocolError as exc:
+            audit.write(
+                "audit.jsonl",
+                wire=wire,
+                harness_request=body,
+                error=str(exc),
+                status=400,
+            )
+            return _error(wire, 400, str(exc))
+        except (UpstreamError, httpx.HTTPError, json.JSONDecodeError) as exc:
+            status = getattr(exc, "status", 502)
+            # Exclude provider exception bodies from public errors.
+            audit.write(
+                "audit.jsonl",
+                wire=wire,
+                harness_request=body,
+                error="Model provider request failed",
+                status=status,
+            )
+            return _error(wire, status, "Model provider request failed")
+
+    @app.post("/v1/chat/completions")
+    async def completions(request: Request):
+        """Handle OpenAI requests with this app's context policy."""
+        return await handle(request, "openai")
+
+    @app.post("/v1/messages")
+    async def messages(request: Request):
+        """Handle Anthropic requests with this app's context policy."""
+        return await handle(request, "anthropic")
+
+    @app.get("/health")
+    async def health():
+        """Report the configured provider and default mode."""
+        return {
+            "ok": True,
+            "provider": backend.protocol,
+            "default_mode": config.default_mode,
+        }
+
+    @app.get("/v1/models")
+    async def models(request: Request):
+        """List the provider model with supported context-mode suffixes."""
+        if not authorized(request, "openai") and not authorized(
+            request, "anthropic"
+        ):
+            return _error("openai", 401, "Invalid gateway credentials")
+        return {
+            "object": "list",
+            "data": [
+                {
+                    "id": name,
+                    "object": "model",
+                    "created": 0,
+                    "owned_by": "self-context",
+                }
+                for name in [backend.model]
+                + [f"{backend.model}+{mode}" for mode in MODES]
+            ],
+        }
+
+    @app.get("/treeflow/stats")
+    async def stats(request: Request):
+        """Report authorized session, trace, and checkpoint diagnostics."""
+        if not authorized(request, "openai") and not authorized(
+            request, "anthropic"
+        ):
+            return _error("openai", 401, "Invalid gateway credentials")
+        return dict(
+            recorder.stats(),
+            sessions=store.summary(),
+            budget_chars=config.budget,
+            default_mode=config.default_mode,
+            upstream=type(backend).__name__,
+            session_checkpoint=checkpoint.status(),
+        )
+
+    return app

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "tokenizers": {
+    "retrieval": {
+      "repo_id": "Qwen/Qwen3-8B",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "directory": "Qwen/Qwen3-8B",
+      "purpose": "BrowseComp-Plus snippet/page token budgets",
+      "environment_variable": "TEP_TOKENIZER",
+      "files": [
+        "LICENSE",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json"
+      ]
+    },
+    "folding_bookkeeping": {
+      "repo_id": "Qwen/Qwen2.5-7B-Instruct",
+      "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+      "directory": "Qwen/Qwen2.5-7B-Instruct",
+      "purpose": "Context-Folding bookkeeping token counts and fold decisions",
+      "environment_variable": "SELF_CONTEXT_FOLDING_BOOKKEEPING_TOKENIZER",
+      "files": [
+        "LICENSE",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json"
+      ]
+    }
+  }
+}

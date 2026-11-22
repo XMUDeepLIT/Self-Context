@@ -1,0 +1,93 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "self-context"
+version = "0.1.0"
+description = "Reproduction code for model-controlled context management"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = [
+  "LICENSE", "NOTICE",
+  "baselines/**/LICENSE", "baselines/**/NOTICE", "harnesses/licenses/*.txt",
+  "harnesses/NOTICE.md", "vendor/**/NOTICE.md",
+]
+dependencies = [
+  "httpx>=0.28,<0.29",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.34,<1",
+  "PyYAML>=6,<7",
+  "openai>=2.46,<3",
+]
+
+[project.optional-dependencies]
+data = [
+  "numpy>=2,<3",
+  "transformers>=4.57,<5",
+  "pyarrow>=18",
+  "huggingface-hub>=0.34,<1",
+  "tiktoken>=0.9",
+  "Jinja2>=3.1.6,<4",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8,<10",
+  "ruff>=0.12,<1",
+  "pyink>=25.4,<26",
+  "pylint>=3.3,<5",
+  "build>=1,<2",
+  "setuptools>=77",
+  "anthropic==0.125.0",
+  "harbor==0.20.0",
+]
+
+[project.scripts]
+self-context = "self_context.cli:main"
+self-context-gateway = "self_context.serving:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["self_context*", "treeflow*", "harnesses*", "baselines*"]
+
+[tool.uv]
+required-version = ">=0.13.9"
+
+[tool.pyink]
+line-length = 80
+pyink-indentation = 4
+extend-exclude = """
+/(vendor|baselines/(spell/upstream|folding/upstream|selfcompact/official|mem1/official)|harnesses/qwenclawbench/(upstream|grader))/
+"""
+
+[tool.ruff]
+line-length = 80
+target-version = "py312"
+extend-exclude = [
+  "vendor",
+  "baselines/spell/upstream",
+  "baselines/folding/upstream",
+  "baselines/selfcompact/official",
+  "baselines/mem1/official",
+  "harnesses/qwenclawbench/upstream",
+  # Original benchmark graders retain their upstream formatting and MIT notice.
+  "harnesses/qwenclawbench/grader",
+]
+
+[tool.ruff.lint]
+extend-select = ["D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

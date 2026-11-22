@@ -1,0 +1,71 @@
+name: Python quality and packaging
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - name: Install Python and isolated native dependencies
+        run: sh scripts/setup.sh --native
+      - name: Check both installed native SDK environments
+        run: |
+          uv pip check --python environments/native/.venv/bin/python
+          uv pip check --python environments/clm/.venv/bin/python
+          uv run --project environments/native --no-sync harbor --help
+          uv run --project environments/clm --no-sync harbor --help
+      - name: Check formatting, lint and offline tests
+        run: make check
+      - name: Scan release sources for private artifacts and credentials
+        run: uv run --no-sync python -B scripts/check_release.py
+      - name: Build source and wheel distributions
+        run: uv run --no-sync python -m build
+      - name: Test extracted source distribution
+        shell: bash
+        run: |
+          archive=$(realpath dist/self_context-*.tar.gz)
+          source_root=$(mktemp -d)
+          tar -xzf "$archive" -C "$source_root"
+          cd "$source_root"/self_context-*
+          python3 -B scripts/check_release.py
+          uv sync --locked --extra data --group dev
+          make check
+      - name: Install wheel in a fresh environment
+        shell: bash
+        run: |
+          wheel=$(realpath dist/self_context-*.whl)
+          uv export --locked --extra data --group dev --no-emit-project \
+            --format requirements-txt \
+            --output-file "$RUNNER_TEMP/wheel-requirements.txt" >/dev/null
+          uv venv --python 3.12 "$RUNNER_TEMP/wheel-env"
+          uv pip sync --python "$RUNNER_TEMP/wheel-env/bin/python" \
+            --require-hashes "$RUNNER_TEMP/wheel-requirements.txt"
+          uv pip install --python "$RUNNER_TEMP/wheel-env/bin/python" \
+            --no-deps --no-compile "$wheel"
+          work="$RUNNER_TEMP/wheel-check"
+          mkdir -p "$work/tests"
+          for test in __init__.py conftest.py protocol_builders.py \
+            test_protocol_codecs.py test_gateway.py test_gateway_native.py \
+            test_sse_usage_and_parity.py test_gateway_native_recording.py \
+            test_transport_journal.py test_runtime_packages.py \
+            test_baseline_shared_runtime.py test_spell_bcp_shared_runtime.py \
+            test_shared_install_and_window.py test_shared_entrypoints.py \
+            test_shared_sse.py test_upstream_retry_policy.py; do
+            cp "tests/$test" "$work/tests/"
+          done
+          cp -R tests/fixtures "$work/tests/"
+          cd "$work"
+          "$RUNNER_TEMP/wheel-env/bin/self-context" --help
+          "$RUNNER_TEMP/wheel-env/bin/self-context" matrix --kind main
+          PYTHONDONTWRITEBYTECODE=1 "$RUNNER_TEMP/wheel-env/bin/python" \
+            -m pytest -p no:cacheprovider tests

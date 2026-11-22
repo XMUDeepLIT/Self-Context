@@ -1,0 +1,64 @@
+diff --git a/scripts/lib_agent.py b/scripts/lib_agent.py
+index c5a8c90..56523c7 100644
+--- a/scripts/lib_agent.py
++++ b/scripts/lib_agent.py
+@@ -5,6 +5,7 @@ OpenClaw agent execution helpers for QwenClawBench.
+ from __future__ import annotations
+ 
+ import json
++import re
+ import logging
+ import subprocess
+ import time
+@@ -120,7 +121,9 @@ def validate_thinking_level(level: str, model_id: Optional[str] = None) -> Optio
+ 
+ 
+ def slugify_model(model_id: str) -> str:
+-    return model_id.replace("/", "-").replace(".", "-")
++    # [qwenclaw-local] also map '+' etc. (e.g. "v105/Qwen3.8-27B+treeflow3") -- docker container
++    # names and openclaw agent ids only accept [A-Za-z0-9_.-].
++    return re.sub(r"[^A-Za-z0-9_-]", "-", model_id.replace("/", "-").replace(".", "-"))
+ 
+ 
+ def normalize_model_id(model_id: str) -> str:
+diff --git a/scripts/lib_docker.py b/scripts/lib_docker.py
+index dd44bd6..3a4a6e7 100644
+--- a/scripts/lib_docker.py
++++ b/scripts/lib_docker.py
+@@ -6,6 +6,7 @@ Supports concurrent execution across multiple containers.
+ """
+ 
+ import json
++import os
+ import logging
+ import shutil
+ import subprocess
+@@ -91,10 +92,12 @@ class DockerContainer:
+             check=False,
+         )
+         if chown_result.returncode != 0:
+-            logger.warning(
+-                "chown 1000:1000 on openclaw copy failed (run as root?): %s",
+-                chown_result.stderr or chown_result.stdout,
+-            )
++            # [qwenclaw-local] non-root runner (uid 2243 in our pods): host chown is not permitted
++            # and openclaw fchmod()s its config, so the files must really be owned by uid 1000.
++            # Do the chown as root in a throw-away container of the same image.
++            subprocess.run(["docker", "run", "--rm", "-u", "0", "--entrypoint", "chown",
++                            "-v", f"{self._local_openclaw_copy}:/d", self.image, "-R", "1000:1000", "/d"],
++                           capture_output=True, check=False)
+ 
+         cmd = [
+             "docker", "run", "-d",
+@@ -211,6 +214,11 @@ class DockerContainer:
+         )
+         self._running = False
+         if self._local_openclaw_copy and self._local_openclaw_copy.exists():
++            if os.getuid() != 0:  # [qwenclaw-local] files are uid 1000 now; delete them as root
++                subprocess.run(["docker", "run", "--rm", "-u", "0", "--entrypoint", "rm",
++                                "-v", f"{self._local_openclaw_copy.parent}:/p", self.image,
++                                "-rf", f"/p/{self._local_openclaw_copy.name}"],
++                               capture_output=True, check=False)
+             shutil.rmtree(self._local_openclaw_copy, ignore_errors=True)
+         logger.info("Stopped container: %s", self.container_name)
+ 

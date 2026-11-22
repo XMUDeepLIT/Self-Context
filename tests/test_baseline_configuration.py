@@ -1,0 +1,476 @@
+"""CPU-only tests for baseline deployment configuration and tool admission."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import sys
+import threading
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_module(name: str, path: Path, monkeypatch):
+    """Load a pure support module under an isolated test name."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def pod_settings(monkeypatch):
+    """Import deployment settings without loading the FoldAgent runtime."""
+    runner = types.ModuleType("run_bcp_v6")
+    runner.base = types.SimpleNamespace(AuditedAPI=object)
+    monkeypatch.setitem(sys.modules, "run_bcp_v6", runner)
+    lease = types.ModuleType("physical_tool_lease")
+    lease.PhysicalToolPool = object
+    monkeypatch.setitem(sys.modules, "physical_tool_lease", lease)
+    module = load_module(
+        "folding_pod_configuration",
+        ROOT / "baselines/folding/run_bcp_v7_pod.py",
+        monkeypatch,
+    )
+    return module.PodSettings
+
+
+def test_pod_settings_use_supplied_environment_without_mutation(pod_settings):
+    """Deployment parsing reads only the supplied environment mapping."""
+    environment = {
+        "FOLD_ENDPOINT": "https://model.example/v1",
+        "FOLD_CPU_REQUEST": "96",
+        "FOLD_TOOL_WORKERS": "48",
+    }
+    original = dict(environment)
+    settings = pod_settings.from_environment(environment)
+    assert settings.endpoint == "https://model.example/v1"
+    assert settings.capacity == 48
+    assert settings.cpu_request == 96
+    assert environment == original
+
+
+def test_pod_settings_keep_native_worker_default(pod_settings):
+    """Default physical capacity remains 64 workers."""
+    settings = pod_settings.from_environment(
+        {"FOLD_ENDPOINT": "http://model.example/v1", "FOLD_CPU_REQUEST": "64"}
+    )
+    assert settings.capacity == 64
+
+
+@pytest.mark.parametrize("workers", ["0", "-1", "65", "invalid"])
+def test_pod_settings_reject_invalid_worker_capacity(pod_settings, workers):
+    """Worker capacity must be positive and fit the requested CPUs."""
+    with pytest.raises(ValueError):
+        pod_settings.from_environment(
+            {
+                "FOLD_ENDPOINT": "http://model.example/v1",
+                "FOLD_CPU_REQUEST": "64",
+                "FOLD_TOOL_WORKERS": workers,
+            }
+        )
+
+
+def test_pod_settings_require_http_endpoint(pod_settings):
+    """Deployment endpoints must use the supported HTTP transports."""
+    with pytest.raises(ValueError, match="HTTP"):
+        pod_settings.from_environment(
+            {"FOLD_ENDPOINT": "file:///model", "FOLD_CPU_REQUEST": "64"}
+        )
+
+
+def test_physical_tool_permit_survives_waiter_cancellation(monkeypatch):
+    """Cancellation cannot release a permit while its worker is running."""
+    module = load_module(
+        "folding_physical_pool_test",
+        ROOT / "baselines/folding/physical_tool_lease.py",
+        monkeypatch,
+    )
+    started = threading.Event()
+    finish = threading.Event()
+
+    def blocking_tool():
+        started.set()
+        if not finish.wait(timeout=5):
+            raise TimeoutError("Test worker was not released")
+        return "complete"
+
+    async def exercise():
+        events = []
+        pool = module.PhysicalToolPool(capacity=1, observer=events.append)
+        admitted = asyncio.Event()
+
+        async def first_action():
+            async with pool.action():
+                await pool.run(blocking_tool)
+
+        async def second_action():
+            async with pool.action():
+                admitted.set()
+                assert await pool.run(lambda: "next") == "next"
+
+        first = asyncio.create_task(first_action())
+        second = None
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            second = asyncio.create_task(second_action())
+            await asyncio.sleep(0)
+            assert not admitted.is_set()
+            finish.set()
+            await asyncio.wait_for(second, timeout=5)
+            assert admitted.is_set()
+        finally:
+            finish.set()
+            if not first.done():
+                first.cancel()
+            if second is not None and not second.done():
+                second.cancel()
+            await pool.aclose()
+        kinds = [event["event"] for event in events]
+        assert kinds.index("actual_finished") < kinds.index("released")
+
+    asyncio.run(exercise())
+
+
+@pytest.fixture
+def payload_modules(monkeypatch):
+    """Load ACM integration code with an inert native actor dependency surface."""
+    from pydantic import BaseModel
+
+    for name in (
+        "minisweagent",
+        "minisweagent.agents",
+        "minisweagent.models",
+        "minisweagent.models.utils",
+    ):
+        package = types.ModuleType(name)
+        package.__path__ = []
+        monkeypatch.setitem(sys.modules, name, package)
+
+    class ActorConfig(BaseModel):
+        pass
+
+    class Actor:
+        pass
+
+    class FormatError(Exception):
+        pass
+
+    def install_module(name, **exports):
+        module = types.ModuleType(name)
+        module.__dict__.update(exports)
+        monkeypatch.setitem(sys.modules, name, module)
+
+    install_module(
+        "minisweagent.agents.interactive",
+        InteractiveAgent=Actor,
+        InteractiveAgentConfig=ActorConfig,
+    )
+    install_module(
+        "minisweagent.models.utils.content_string",
+        get_content_string=lambda message: message.get("content", ""),
+    )
+    install_module("minisweagent.exceptions", FormatError=FormatError)
+    install_module("minisweagent.models.litellm_model", LitellmModel=Actor)
+    install_module("minisweagent.models.utils.actions_toolcall", BASH_TOOL={})
+    install_module("litellm")
+    directory = ROOT / "baselines/acm/payload"
+    hooked = load_module(
+        "harbor_hooked_agent", directory / "harbor_hooked_agent.py", monkeypatch
+    )
+    acm = load_module("harbor_acm", directory / "harbor_acm.py", monkeypatch)
+    return types.SimpleNamespace(
+        hooked=hooked, acm=acm, FormatError=FormatError
+    )
+
+
+def native_tool_response(name, arguments, call_id="call_1"):
+    """Create a native response object without invoking any SDK transport."""
+    return types.SimpleNamespace(
+        choices=[
+            types.SimpleNamespace(
+                message=types.SimpleNamespace(
+                    tool_calls=[
+                        types.SimpleNamespace(
+                            id=call_id,
+                            function=types.SimpleNamespace(
+                                name=name, arguments=arguments
+                            ),
+                        )
+                    ]
+                )
+            )
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "expected"),
+    [
+        (
+            "bash",
+            '{"command":"printf hello"}',
+            {"command": "printf hello", "tool_call_id": "call_1"},
+        ),
+        (
+            "manage_context",
+            "{}",
+            {
+                "command": "manage_context()",
+                "tool": "manage_context",
+                "args": {},
+                "tool_call_id": "call_1",
+            },
+        ),
+        (
+            "query_memory",
+            '{"summary_id":2,"query":"evidence"}',
+            {
+                "command": "query_memory(2)",
+                "tool": "query_memory",
+                "args": {"summary_id": 2, "query": "evidence"},
+                "tool_call_id": "call_1",
+            },
+        ),
+    ],
+)
+def test_acm_parser_preserves_native_action_shapes(
+    payload_modules, name, arguments, expected
+):
+    """Memory routing retains the native shell and tool-call action fields."""
+    actions = payload_modules.acm.parse_acm_actions(
+        native_tool_response(name, arguments),
+        format_error_template="{{ error }}",
+        template_kwargs={},
+    )
+    assert actions == [expected]
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("bash", "{}"), ("query_memory", "{}"), ("manage_context", "[]")],
+)
+def test_acm_parser_rejects_missing_or_nonobject_arguments(
+    payload_modules, name, arguments
+):
+    """Malformed native tool calls remain format errors, not shell actions."""
+    with pytest.raises(payload_modules.FormatError):
+        payload_modules.acm.parse_acm_actions(
+            native_tool_response(name, arguments),
+            format_error_template="{{ error }}",
+            template_kwargs={},
+        )
+
+
+def test_acm_manage_context_archives_before_removing_history(
+    payload_modules, tmp_path
+):
+    """A clean range is archived before its messages leave working history."""
+    import json
+
+    module = payload_modules.acm
+    agent = object.__new__(module.AcmAgent)
+    agent.config = types.SimpleNamespace(
+        acm=module.AcmConfig(summary_dir=str(tmp_path))
+    )
+    agent._setup_compressor()
+    agent.extra_template_vars = {"task": "Find the evidence"}
+    agent.messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "task"},
+        {
+            "role": "assistant",
+            "content": "Search",
+            "tool_calls": [{"id": "search_1"}],
+        },
+        {"role": "tool", "tool_call_id": "search_1", "content": "evidence"},
+        {"role": "assistant", "content": "manage_context"},
+    ]
+    archived = agent.messages[2:4]
+    summary = "Evidence retained for future reasoning. " * 3
+    prompts = []
+
+    def summarize(prompt):
+        prompts.append(prompt)
+        return f"<memory>{summary}</memory>"
+
+    agent._llm = summarize
+    result = agent._handle_manage_context({})
+    assert json.loads((tmp_path / "summary_1.json").read_text()) == archived
+    assert [message["content"] for message in agent.messages] == [
+        "system",
+        "task",
+        "manage_context",
+    ]
+    assert result == {
+        "output": "[summary_id: 1] " + summary.strip(),
+        "returncode": 0,
+        "exception_info": "",
+    }
+    assert agent._boundary == 4
+    assert agent._acm_stats["messages_archived"] == 2
+    assert "[tool] evidence" in prompts[0]
+
+
+def test_acm_manage_context_keeps_unpaired_history(payload_modules, tmp_path):
+    """An unanswered native tool call prevents archive removal."""
+    module = payload_modules.acm
+    agent = object.__new__(module.AcmAgent)
+    agent.config = types.SimpleNamespace(
+        acm=module.AcmConfig(summary_dir=str(tmp_path))
+    )
+    agent._setup_compressor()
+    agent.messages = [
+        {"role": "system"},
+        {"role": "user"},
+        {"role": "assistant", "tool_calls": [{"id": "pending"}]},
+        {"role": "assistant", "content": "manage_context"},
+    ]
+    original = list(agent.messages)
+    result = agent._handle_manage_context({})
+    assert agent.messages == original
+    assert result["output"].startswith("Error:")
+    assert not list(tmp_path.iterdir())
+
+
+def test_observation_compressor_cache_preserves_usage(
+    payload_modules, tmp_path
+):
+    """Repeated observations reuse the stored summary and its original token usage."""
+    module = payload_modules.hooked
+    compressor = module.ObsCompressor(
+        module.ObsCompressConfig(
+            enabled=True, min_tokens=1, cache_dir=str(tmp_path)
+        ),
+        default_model="provider/native-model",
+    )
+    calls = []
+
+    def complete(**request):
+        calls.append(request)
+        return types.SimpleNamespace(
+            choices=[
+                types.SimpleNamespace(
+                    message=types.SimpleNamespace(content="summary")
+                )
+            ],
+            usage=types.SimpleNamespace(
+                prompt_tokens=20,
+                completion_tokens=3,
+                completion_tokens_details={"reasoning_tokens": 0},
+            ),
+        )
+
+    compressor._complete = complete
+    arguments = ("bash", {"command": "cat file"}, "task", "long output " * 10)
+    assert compressor.compress(*arguments) == "summary"
+    assert compressor.compress(*arguments) == "summary"
+    assert len(calls) == 1
+    assert calls[0]["temperature"] == 0.0
+    assert calls[0]["seed"] == 0
+    assert calls[0]["max_tokens"] == 512
+    assert calls[0]["extra_body"] == {
+        "chat_template_kwargs": {"enable_thinking": False}
+    }
+    assert compressor.stats["sum_in"] == 40
+    assert compressor.stats["sum_out"] == 6
+
+
+def test_payload_credential_scrubbing_is_recursive(payload_modules):
+    """Nested serialized configuration never retains API-key fields."""
+    config = {
+        "api_key": "outer",
+        "nested": [{"api_key": "inner", "value": 3}],
+        "model": "native-model",
+    }
+    payload_modules.hooked._scrub_api_keys(config)
+    assert config == {"nested": [{"value": 3}], "model": "native-model"}
+
+
+def test_compressor_failover_reuses_transport_configuration(
+    payload_modules, monkeypatch
+):
+    """Endpoint failover changes only the base URL, not native request settings."""
+    module = payload_modules.hooked
+    transports = []
+    requests = []
+
+    class ConnectionFailure(Exception):
+        pass
+
+    class RequestTimeout(Exception):
+        pass
+
+    class ServerFailure(Exception):
+        pass
+
+    def make_client(**configuration):
+        transports.append(configuration)
+
+        def complete(**request):
+            requests.append(request)
+            if configuration["base_url"] == "https://first.example/v1":
+                raise ConnectionFailure("offline test transport")
+            return "complete"
+
+        return types.SimpleNamespace(
+            chat=types.SimpleNamespace(
+                completions=types.SimpleNamespace(create=complete)
+            )
+        )
+
+    sdk = types.ModuleType("openai")
+    sdk.OpenAI = make_client
+    sdk.APIConnectionError = ConnectionFailure
+    sdk.APITimeoutError = RequestTimeout
+    sdk.InternalServerError = ServerFailure
+    monkeypatch.setitem(sys.modules, "openai", sdk)
+    compressor = module.ObsCompressor(
+        module.ObsCompressConfig(
+            api_base="https://first.example/v1,https://second.example/v1",
+            api_key="test-key",
+            timeout=77,
+            connect_timeout=9,
+        )
+    )
+    compressor.client()
+    assert (
+        compressor._complete(model="native-model", max_tokens=12) == "complete"
+    )
+    assert len(transports) == 2
+    assert [item["base_url"] for item in transports] == [
+        "https://first.example/v1",
+        "https://second.example/v1",
+    ]
+    for transport in transports:
+        assert transport["api_key"] == "test-key"
+        assert transport["max_retries"] == 3
+        assert transport["timeout"].read == 77
+        assert transport["timeout"].connect == 9
+    assert requests == [
+        {"model": "native-model", "max_tokens": 12},
+        {"model": "native-model", "max_tokens": 12},
+    ]
+
+
+@pytest.mark.parametrize("operation", ["search", "get_document", "finish"])
+def test_clm_executable_routes_to_shared_http_bridge(monkeypatch, operation):
+    """Each executable delegates its original operation to the shared caller."""
+    import runpy
+
+    operations = []
+    caller = types.ModuleType("_bcp_call")
+    caller.call = operations.append
+    monkeypatch.setitem(sys.modules, "_bcp_call", caller)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    runpy.run_path(str(ROOT / "baselines/clm/bcp_skill" / operation))
+    assert operations == [operation]

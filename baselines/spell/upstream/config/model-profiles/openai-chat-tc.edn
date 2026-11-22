@@ -1,0 +1,5 @@
+{:provider :openai-chat-tc
+ :api-key-env "OPENAI_API_KEY"
+ :default-model "Qwen3.8-27B"
+ :max-tokens 32768
+ :default-agent-profile "../agent-profiles/base-tc.agent.edn"}

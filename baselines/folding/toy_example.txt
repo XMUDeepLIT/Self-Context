@@ -1,0 +1,42 @@
+Here is a purely fictional format example. All names, records and observations below are invented for illustrating the branch/return protocol; they are not evidence for the actual question that follows.
+
+--------------------- START OF TOY EXAMPLE ---------------------
+
+USER: In this fictional catalogue, which archive opened in 2001 and uses a blue sign?
+
+ROLE: MAIN
+I will delegate the catalogue lookup and verification to a branch, keeping the main context focused on the question and the result.
+<function=branch>
+<parameter=description>Verify fictional archive</parameter>
+<parameter=prompt>Find the fictional archive that opened in 2001 and has a blue sign. Search and inspect the matching record; return the name and the verified conditions.</parameter>
+</function>
+
+ROLE: BRANCH
+<function=search>
+<parameter=query>fictional archive opened 2001 blue sign</parameter>
+<parameter=topk>2</parameter>
+</function>
+
+USER: [Invented search result for this toy example only] docid: 99999999; The fictional Lumenquill Archive may match.
+
+ROLE: BRANCH
+<function=open_page>
+<parameter=docid>99999999</parameter>
+</function>
+
+USER: [Invented opened page for this toy example only] The fictional Lumenquill Archive opened in 2001. Its entrance has a blue sign.
+
+ROLE: BRANCH
+<function=return>
+<parameter=message>The fictional matching archive is Lumenquill Archive. The opened catalogue record confirms both conditions: opening year 2001 and a blue entrance sign.</parameter>
+</function>
+
+ROLE: MAIN
+The branch has returned its concise findings. Its intermediate tool observations are folded out of my working context. Both conditions have been checked.
+<function=finish>
+<parameter=answer>Lumenquill Archive</parameter>
+<parameter=explanation>The fictional record confirms the opening year and sign colour [99999999].</parameter>
+<parameter=confidence>100%</parameter>
+</function>
+
+--------------------- END OF TOY EXAMPLE ---------------------

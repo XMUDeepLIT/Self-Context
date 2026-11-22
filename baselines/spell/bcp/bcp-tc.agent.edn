@@ -1,0 +1,14 @@
+;; Spell on BrowseComp-Plus: io-tc.agent.edn with the effect namespace `io` replaced by `bcp`
+;; (corpus tools only: no shell, no filesystem, no web) and no `explore` worker (it carries
+;; io-read). patterns / agents / globals stay, as in the paper's io-tc benchmark profile.
+{:base "../upstream/config/agent-profiles/base-tc.agent.edn"
+ :system-prompt {:file "../upstream/config/prompts/sysprompt-toolcall.txt"}
+ :agent-name bcp-tc
+ :agent-description "Tool-call transport agent with the BrowseComp-Plus corpus namespace (bcp)"
+ :available-agents []
+
+ :namespaces
+ {bcp      bcp.clj/spell-bcp.tools/bcp-namespace
+  patterns stdlib/patterns
+  agents   stdlib/agents
+  globals  stdlib/globals}}

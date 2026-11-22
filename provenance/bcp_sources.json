@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "local_dir": "bcp_queries",
+      "repo_id": "Tevatron/browsecomp-plus",
+      "revision": "144cff8e35b5eaef7e526346aa60774a9deb941f",
+      "metadata_source": "Original Hugging Face local download .metadata files",
+      "files": {
+        ".gitattributes": {
+          "etag": "1ef325f1b111266a6b26e0196871bd78baa8c2f3"
+        },
+        "README.md": {
+          "etag": "fae3cb4fa14c442679edd8ccc5ca166541b3b119"
+        },
+        "data/test-00000-of-00006.parquet": {
+          "etag": "4ff9e93054eaee61b8d079a89b7ec4d02f16c9d05fa6e2fef7185b0786427a3a"
+        },
+        "data/test-00001-of-00006.parquet": {
+          "etag": "70cc3a6781693bb013c6855f231d15159222dddf826eb19947f6f85fcabccd4e"
+        },
+        "data/test-00002-of-00006.parquet": {
+          "etag": "f4fab28dcd293231da1b9da48680a19c7cdcb831df889d0691304de66016d194"
+        },
+        "data/test-00003-of-00006.parquet": {
+          "etag": "e738eb7a2e76feebe60632fc279a99773586d75ce5344e205c9c53fc3071c126"
+        },
+        "data/test-00004-of-00006.parquet": {
+          "etag": "25535ff3d41be25d8b213b903c478f34c18082af3cbfe0a4a3925989b84c87e4"
+        },
+        "data/test-00005-of-00006.parquet": {
+          "etag": "3a87031c5214322344b358db1d5f44d773b4d634ae43c60ce53ad582ccc47646"
+        }
+      }
+    },
+    {
+      "local_dir": "bcp_corpus",
+      "repo_id": "Tevatron/browsecomp-plus-corpus",
+      "revision": "b27b02bc3e45511b8b82a13e6f90ce761df726f6",
+      "metadata_source": "Original Hugging Face local download .metadata files",
+      "files": {
+        ".gitattributes": {
+          "etag": "1ef325f1b111266a6b26e0196871bd78baa8c2f3"
+        },
+        "README.md": {
+          "etag": "580447f000d53cb6f6bc50d15a8da97ea4ce33b1"
+        },
+        "data/train-00000-of-00007.parquet": {
+          "etag": "7c07f9e23b1ca548110fd831714cadc67d44db5223bace6e45fcaa795d3153d0"
+        },
+        "data/train-00001-of-00007.parquet": {
+          "etag": "e92d8202e0f656a85b262153dbcd22ecf80ea2d0c96d9884f9c8e25480b869ab"
+        },
+        "data/train-00002-of-00007.parquet": {
+          "etag": "0e4113a4503342527258d8f2c49877747435f3e65bfe1f7306b4f488c8d225fe"
+        },
+        "data/train-00003-of-00007.parquet": {
+          "etag": "0ceea5e703332a2e3ce700f641273400d84583fad84b659d3248ed06d3a9fef3"
+        },
+        "data/train-00004-of-00007.parquet": {
+          "etag": "15b62914ddc3de6946893c770f07d5d84d29646e833ca1447955668f2b57940c"
+        },
+        "data/train-00005-of-00007.parquet": {
+          "etag": "a9a75708ad37c522e93a774e5a968a3129e12b0559971c8f950a5628e0201df0"
+        },
+        "data/train-00006-of-00007.parquet": {
+          "etag": "290062b60c1a6ebba7d5469a37a431f0a2596e68788295284b1b2d35db07b62c"
+        }
+      }
+    },
+    {
+      "local_dir": "bcp_runs",
+      "repo_id": "Tevatron/browsecomp-plus-runs",
+      "revision": "3c2b136c6382d2f7d43587bbc0a77f68b024c339",
+      "metadata_source": "Original Hugging Face local download .metadata files",
+      "files": {
+        "bm25/gpt5.jsonl": {
+          "etag": "74e8e2b24d0ff250ec86a26c392a55a9a5d34ac9911d253b2e35e017341cf944"
+        }
+      }
+    }
+  ],
+  "tokenizer": {
+    "repo_id": "Qwen/Qwen3-8B",
+    "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "sha256": {
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+      "config.json": "f7c4eadfbbf522470667b797a3c89be2524832d2d599797248dc304fff447c30"
+    },
+    "observed_versions": {
+      "numpy": "2.2.6",
+      "transformers": "4.57.3",
+      "tokenizers": "0.22.2",
+      "pyarrow": "25.0.0",
+      "huggingface-hub": "0.36.2"
+    }
+  },
+  "expected": {
+    "tasks": 830,
+    "documents": 100195,
+    "corpus_bytes": 3305297266,
+    "tasks_core_sha256": "f45553ace7ed9d24803c6a1658022ed366b40eb988f71f6b7f9111a0b92d8925",
+    "original_tasks830_sha256": "f84801a2328b72262b542f8d1710068bc1fd8387da7023344dc626a4485e53a5",
+    "queries_sha256": "147e8cdd73c69e4ca0c33fb6addfae20a510131ddb4a77adf666f1ccca85ec95",
+    "corpus_offsets_sha256": "1f423972835295ecea87d4cb645fa9c6122ef54f966f558f98437a16f082a610"
+  },
+  "reference_source_sha256": {
+    "bm25.py": "8c29e7181c2f4e165cc17f446df1081e0076f9e5b103d61eb80a43044b100764",
+    "common.py": "d3b4fce6ffc26c08f7a36cbe340d031237fde77acdeb705b43d11bdd19b11c52",
+    "build_bcp.py": "5f4bb603ce6e1a7c49241405a637a2b04b4d33d9a423038e6174b59dba69a9ad",
+    "build_tasks.py": "6a58c9985ede94b9a417a93b9d34164e6702136715b1adc51cf0a4289377ee1a",
+    "screen_ref.py": "4f0cb521e673858c697f232aa0864b2f7bb067689574ea82c6dcb102a28a6781",
+    "dl.sh": "8dfc414b2628adeb3515ffcd38f68b76414b8f3823d96c4f2f9c958b57bc2384"
+  },
+  "task_derivation": "830 decrypted queries ordered by integer query_id; fields: task_id, question, answer and domain."
+}

@@ -1,0 +1,72 @@
+diff --git a/clm/clm_harness/clm_agent/harness.py b/clm/clm_harness/clm_agent/harness.py
+index 438fffe..6b3a5ea 100644
+--- a/clm/clm_harness/clm_agent/harness.py
++++ b/clm/clm_harness/clm_agent/harness.py
+@@ -98,7 +98,7 @@ _CONTEXT_OVERFLOW_RE = re.compile(
+ _MAX_RETRIES = int(os.environ.get("CLM_LLM_MAX_RETRIES", 5))
+ _RETRY_BASE_DELAY = 2.0
+ # Per-call LLM timeout: short so a stalled response fails fast and the retry loop recovers.
+-_LLM_TIMEOUT_SECONDS = 600
++_LLM_TIMEOUT_SECONDS = int(os.environ.get("CLM_LLM_TIMEOUT", 600))
+ _LLM_OUTER_TIMEOUT_BUFFER = 30
+ _STATE_DIR = "/tmp/.bash_ctx_state"        # persistent-bash cwd/env snapshot
+ _CTX_DIR = "/tmp/.live_ctx"                # the context mirror lives here
+diff --git a/clm/clm_harness/context_env/env.py b/clm/clm_harness/context_env/env.py
+index 1109545..f9576ef 100644
+--- a/clm/clm_harness/context_env/env.py
++++ b/clm/clm_harness/context_env/env.py
+@@ -88,7 +88,7 @@ class ContextEnv:
+                 f"mkdir -p {p.state_dir} {p.ctx_dir} && pwd > {p.state_dir}/cwd && "
+                 f"export -p > {p.state_dir}/env"
+             )
+-        await environment.exec(command=cmd, timeout_sec=10)
++        await environment.exec(command=cmd, timeout_sec=180)  # local patch: was 10 (setup only)
+ 
+     # ----------------------------------------------------------- command wrap
+     def wrap(self, command: str) -> str:
+@@ -107,7 +107,18 @@ class ContextEnv:
+         )
+ 
+     async def execute(self, command: str, environment: Any) -> Any:
+-        return await environment.exec(command=self.wrap(command), timeout_sec=self.command_timeout)
++        # local patch (2026-10-15): a command that runs past command_timeout used to raise out
++        # of the agent loop and abort the whole trial (harbor's docker exec raises RuntimeError).
++        # Return the timeout to the model as the command's result instead -- what mini-swe-agent
++        # does with its own per-command limit -- so one slow build/test does not end the task.
++        try:
++            return await environment.exec(command=self.wrap(command), timeout_sec=self.command_timeout)
++        except RuntimeError as exc:
++            if "timed out" not in str(exc):
++                raise
++            from harbor.environments.base import ExecResult
++            return ExecResult(stdout="", stderr=f"Command timed out after {self.command_timeout} "
++                              "seconds and was killed.", return_code=124)
+ 
+     # ----------------------------------------------------------- mirror I/O
+     async def write_mirror(self, environment: Any, messages: list[dict[str, Any]]) -> str:
+diff --git a/clm/clm_harness/utils/skills.py b/clm/clm_harness/utils/skills.py
+index 9b6d501..5b6f332 100644
+--- a/clm/clm_harness/utils/skills.py
++++ b/clm/clm_harness/utils/skills.py
+@@ -116,12 +116,12 @@ class SkillMount:
+         if not self.dirs:
+             return
+         exports: list[str] = []
+-        await environment.exec(command=f"mkdir -p {shlex.quote(self.mount_dir)}", timeout_sec=30)
++        await environment.exec(command=f"mkdir -p {shlex.quote(self.mount_dir)}", timeout_sec=180)
+         for d in self.dirs:
+             mount = self._mount_for(d)
+             await environment.upload_dir(str(d), mount)
+             await environment.exec(
+-                command=f"chmod -R +x {shlex.quote(mount)} 2>/dev/null || true", timeout_sec=30
++                command=f"chmod -R +x {shlex.quote(mount)} 2>/dev/null || true", timeout_sec=180
+             )
+             exports.append(f'export PATH={shlex.quote(mount)}:"$PATH"')
+         for k, v in self.env.items():
+@@ -137,5 +137,5 @@ class SkillMount:
+                     f"mkdir -p {state_dir} && cat >> {state_dir}/env <<'HARBOR_SKILL_ENV'\n"
+                     f"{block}\nHARBOR_SKILL_ENV"
+                 ),
+-                timeout_sec=10,
++                timeout_sec=180,  # local patch: was 10; docker exec is slow under concurrency
+             )
