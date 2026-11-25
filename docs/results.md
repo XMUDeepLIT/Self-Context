@@ -1,5 +1,9 @@
 # Results and aggregation
 
+For the manuscript's benchmark scores, full tables and gains over Vanilla
+Harness, see [paper-reported results](paper-results.md). This guide explains
+how to aggregate fresh runs and interpret their completion and accounting.
+
 ## Repetitions
 
 Run each model, benchmark, and method with seeds 0, 1, and 2. A seed identifies a

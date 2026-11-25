@@ -28,7 +28,15 @@ class TestPackaging:
         files = set(self.catalog.asset_files())
         for name in (
             "quick_start.py",
-            "assets/overview.svg",
+            "assets/paper/intro.png",
+            "assets/paper/method.png",
+            "assets/paper/main_results.png",
+            "assets/paper/ablations.png",
+            "assets/paper/cumulative_success.png",
+            "assets/paper/results.json",
+            "assets/paper/provenance.json",
+            "assets/paper/source_main_results.tex",
+            "assets/paper/source_ablation_study.tex",
             "src/self_context/demo.py",
             "src/self_context/doctor.py",
             "src/self_context/config.py",
@@ -54,6 +62,7 @@ class TestPackaging:
             assert name in files
         assert len(files) == len(list(self.catalog.asset_files()))
         assert not any(name.startswith("ablations/") for name in files)
+        assert "assets/overview.svg" not in files
         packages = {
             path.name
             for path in (ROOT / "src").iterdir()

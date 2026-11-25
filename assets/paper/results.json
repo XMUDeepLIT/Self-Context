@@ -1,0 +1,559 @@
+{
+  "manuscript_commit": "580004ec5732850df384228cefa0ea1ed6e5d2f6",
+  "repetitions": 3,
+  "score_unit": "percent",
+  "dispersion": "standard deviation over three runs; macro values are printed macro averages",
+  "turns_unit": "mean interaction turns, not model calls, tokens, latency or cost",
+  "source_tables": {
+    "table/1_main_results.tex": {
+      "snapshot": "source_main_results.tex",
+      "sha256": "817560182a1cfb64c7bd49583a2c82cb5e193d4394ec1ae05f4e8d775eb2e7ae"
+    },
+    "table/2_ablation_study.tex": {
+      "snapshot": "source_ablation_study.tex",
+      "sha256": "ac7a941938a104e8de29042b00c4b85b417e08f9ea5e48710fa58b9a74e8229b"
+    }
+  },
+  "main_results": [
+    {
+      "model": "qwen36",
+      "method": "vanilla",
+      "bcp": {
+        "score": 41.6,
+        "std": 0.5,
+        "turns": 15.9
+      },
+      "tb21": {
+        "score": 49.4,
+        "std": 1.9,
+        "turns": 49.4
+      },
+      "qwenclaw": {
+        "score": 52.3,
+        "std": 0.9,
+        "turns": 11.7
+      },
+      "macro": {
+        "score": 47.8,
+        "turns": 25.7
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "mem1",
+      "bcp": {
+        "score": 28.7,
+        "std": 0.7,
+        "turns": 24.0
+      },
+      "tb21": {
+        "score": 21.3,
+        "std": 1.9,
+        "turns": 78.6
+      },
+      "qwenclaw": {
+        "score": 31.7,
+        "std": 1.5,
+        "turns": 38.2
+      },
+      "macro": {
+        "score": 27.2,
+        "turns": 46.9
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "spell",
+      "bcp": {
+        "score": 23.8,
+        "std": 1.4,
+        "turns": 20.9
+      },
+      "tb21": {
+        "score": 30.0,
+        "std": 2.8,
+        "turns": 13.5
+      },
+      "qwenclaw": {
+        "score": 33.1,
+        "std": 1.7,
+        "turns": 8.2
+      },
+      "macro": {
+        "score": 29.0,
+        "turns": 14.2
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "sla",
+      "bcp": {
+        "score": 34.5,
+        "std": 0.2,
+        "turns": 22.8
+      },
+      "tb21": {
+        "score": 33.7,
+        "std": 1.1,
+        "turns": 74.5
+      },
+      "qwenclaw": {
+        "score": 37.9,
+        "std": 3.2,
+        "turns": 49.9
+      },
+      "macro": {
+        "score": 35.4,
+        "turns": 49.1
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "self-compacting",
+      "bcp": {
+        "score": 33.3,
+        "std": 0.1,
+        "turns": 15.0
+      },
+      "tb21": {
+        "score": 36.3,
+        "std": 3.6,
+        "turns": 56.4
+      },
+      "qwenclaw": {
+        "score": 48.6,
+        "std": 1.8,
+        "turns": 17.0
+      },
+      "macro": {
+        "score": 39.4,
+        "turns": 29.5
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "context-folding",
+      "bcp": {
+        "score": 49.8,
+        "std": 0.7,
+        "turns": 25.2
+      },
+      "tb21": {
+        "score": 40.1,
+        "std": 1.7,
+        "turns": 46.5
+      },
+      "qwenclaw": {
+        "score": 49.3,
+        "std": 0.3,
+        "turns": 10.2
+      },
+      "macro": {
+        "score": 46.4,
+        "turns": 27.3
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "clm",
+      "bcp": {
+        "score": 46.2,
+        "std": 1.4,
+        "turns": 24.5
+      },
+      "tb21": {
+        "score": 42.7,
+        "std": 4.1,
+        "turns": 54.3
+      },
+      "qwenclaw": {
+        "score": 50.2,
+        "std": 1.2,
+        "turns": 30.0
+      },
+      "macro": {
+        "score": 46.4,
+        "turns": 36.3
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "acm",
+      "bcp": {
+        "score": 43.1,
+        "std": 1.3,
+        "turns": 16.4
+      },
+      "tb21": {
+        "score": 45.3,
+        "std": 0.6,
+        "turns": 55.4
+      },
+      "qwenclaw": {
+        "score": 52.5,
+        "std": 2.2,
+        "turns": 24.9
+      },
+      "macro": {
+        "score": 47.0,
+        "turns": 32.2
+      }
+    },
+    {
+      "model": "qwen36",
+      "method": "self-context",
+      "bcp": {
+        "score": 47.3,
+        "std": 0.7,
+        "turns": 17.5
+      },
+      "tb21": {
+        "score": 53.6,
+        "std": 3.6,
+        "turns": 40.1
+      },
+      "qwenclaw": {
+        "score": 53.2,
+        "std": 0.6,
+        "turns": 9.6
+      },
+      "macro": {
+        "score": 51.4,
+        "turns": 22.4
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "vanilla",
+      "bcp": {
+        "score": 53.1,
+        "std": 1.8,
+        "turns": 14.5
+      },
+      "tb21": {
+        "score": 74.2,
+        "std": 1.1,
+        "turns": 49.3
+      },
+      "qwenclaw": {
+        "score": 65.0,
+        "std": 1.1,
+        "turns": 17.1
+      },
+      "macro": {
+        "score": 64.1,
+        "turns": 27.0
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "sla",
+      "bcp": {
+        "score": 40.7,
+        "std": 0.6,
+        "turns": 21.7
+      },
+      "tb21": {
+        "score": 21.7,
+        "std": 3.6,
+        "turns": 90.2
+      },
+      "qwenclaw": {
+        "score": 24.0,
+        "std": 0.7,
+        "turns": 58.7
+      },
+      "macro": {
+        "score": 28.8,
+        "turns": 56.9
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "mem1",
+      "bcp": {
+        "score": 36.6,
+        "std": 0.4,
+        "turns": 13.5
+      },
+      "tb21": {
+        "score": 22.5,
+        "std": 1.1,
+        "turns": 83.8
+      },
+      "qwenclaw": {
+        "score": 33.0,
+        "std": 1.2,
+        "turns": 55.7
+      },
+      "macro": {
+        "score": 30.7,
+        "turns": 51.0
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "spell",
+      "bcp": {
+        "score": 38.7,
+        "std": 0.4,
+        "turns": 19.8
+      },
+      "tb21": {
+        "score": 49.1,
+        "std": 4.7,
+        "turns": 12.6
+      },
+      "qwenclaw": {
+        "score": 46.8,
+        "std": 1.3,
+        "turns": 8.8
+      },
+      "macro": {
+        "score": 44.9,
+        "turns": 13.7
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "self-compacting",
+      "bcp": {
+        "score": 42.9,
+        "std": 0.7,
+        "turns": 11.9
+      },
+      "tb21": {
+        "score": 56.9,
+        "std": 2.8,
+        "turns": 52.4
+      },
+      "qwenclaw": {
+        "score": 61.9,
+        "std": 0.8,
+        "turns": 20.4
+      },
+      "macro": {
+        "score": 53.9,
+        "turns": 28.2
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "context-folding",
+      "bcp": {
+        "score": 55.3,
+        "std": 0.9,
+        "turns": 22.2
+      },
+      "tb21": {
+        "score": 61.4,
+        "std": 0.6,
+        "turns": 50.6
+      },
+      "qwenclaw": {
+        "score": 61.7,
+        "std": 0.2,
+        "turns": 20.3
+      },
+      "macro": {
+        "score": 59.5,
+        "turns": 31.0
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "clm",
+      "bcp": {
+        "score": 43.6,
+        "std": 0.2,
+        "turns": 18.9
+      },
+      "tb21": {
+        "score": 65.2,
+        "std": 1.1,
+        "turns": 46.8
+      },
+      "qwenclaw": {
+        "score": 64.3,
+        "std": 3.6,
+        "turns": 26.2
+      },
+      "macro": {
+        "score": 57.7,
+        "turns": 30.6
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "acm",
+      "bcp": {
+        "score": 53.0,
+        "std": 1.2,
+        "turns": 15.0
+      },
+      "tb21": {
+        "score": 65.9,
+        "std": 3.9,
+        "turns": 48.1
+      },
+      "qwenclaw": {
+        "score": 69.7,
+        "std": 1.6,
+        "turns": 23.4
+      },
+      "macro": {
+        "score": 62.9,
+        "turns": 28.8
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "self-context",
+      "bcp": {
+        "score": 57.3,
+        "std": 0.3,
+        "turns": 15.4
+      },
+      "tb21": {
+        "score": 82.0,
+        "std": 1.9,
+        "turns": 33.6
+      },
+      "qwenclaw": {
+        "score": 70.2,
+        "std": 1.4,
+        "turns": 12.8
+      },
+      "macro": {
+        "score": 69.8,
+        "turns": 20.6
+      }
+    }
+  ],
+  "ablations": [
+    {
+      "model": "qwen38",
+      "method": "self-context",
+      "bcp": {
+        "score": 57.3,
+        "std": 0.3,
+        "turns": 15.4
+      },
+      "tb21": {
+        "score": 82.0,
+        "std": 1.9,
+        "turns": 33.6
+      },
+      "qwenclaw": {
+        "score": 70.2,
+        "std": 1.4,
+        "turns": 12.8
+      },
+      "macro": {
+        "score": 69.8,
+        "turns": 20.6
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "graph-only",
+      "bcp": {
+        "score": 56.7,
+        "std": 0.5,
+        "turns": 13.9
+      },
+      "tb21": {
+        "score": 68.9,
+        "std": 0.6,
+        "turns": 35.9
+      },
+      "qwenclaw": {
+        "score": 66.4,
+        "std": 1.2,
+        "turns": 15.6
+      },
+      "macro": {
+        "score": 64.0,
+        "turns": 21.8
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "fold-only",
+      "bcp": {
+        "score": 48.5,
+        "std": 0.7,
+        "turns": 18.2
+      },
+      "tb21": {
+        "score": 68.9,
+        "std": 2.8,
+        "turns": 40.2
+      },
+      "qwenclaw": {
+        "score": 66.3,
+        "std": 1.7,
+        "turns": 17.1
+      },
+      "macro": {
+        "score": 61.2,
+        "turns": 25.2
+      }
+    },
+    {
+      "model": "qwen38",
+      "method": "flat-xml",
+      "bcp": {
+        "score": 41.0,
+        "std": 1.0,
+        "turns": 14.5
+      },
+      "tb21": {
+        "score": 76.4,
+        "std": 4.1,
+        "turns": 35.7
+      },
+      "qwenclaw": {
+        "score": 55.5,
+        "std": 1.3,
+        "turns": 12.7
+      },
+      "macro": {
+        "score": 57.6,
+        "turns": 21.0
+      }
+    }
+  ],
+  "comparisons": {
+    "qwen36": {
+      "reference": "Vanilla Harness",
+      "score_gain_percentage_points": {
+        "bcp": 5.7,
+        "tb21": 4.2,
+        "qwenclaw": 0.9,
+        "macro": 3.6
+      },
+      "turn_reduction_percent": {
+        "bcp": -10.1,
+        "tb21": 18.8,
+        "qwenclaw": 17.9,
+        "macro": 12.8
+      }
+    },
+    "qwen38": {
+      "reference": "Vanilla Harness",
+      "score_gain_percentage_points": {
+        "bcp": 4.2,
+        "tb21": 7.8,
+        "qwenclaw": 5.2,
+        "macro": 5.7
+      },
+      "turn_reduction_percent": {
+        "bcp": -6.2,
+        "tb21": 31.8,
+        "qwenclaw": 25.1,
+        "macro": 23.7
+      }
+    }
+  }
+}

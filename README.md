@@ -5,17 +5,89 @@
 [![uv locked](https://img.shields.io/badge/uv-locked-555)](uv.lock)
 [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml)
 
-Model-controlled context management for tool-using agents. The model maintains
-an editable working graph, folds tool observations after extracting evidence,
-and unfolds the original observations when needed. The gateway keeps context
-policy separate from your harness and provider message formats.
+**Model-controlled context self-management for long-horizon agents.**
 
-[Quick start](#quick-start) · [Own agent](#use-your-own-agent) ·
+[Paper results](#main-results) · [Framework](#framework) ·
+[Quick start](#quick-start) · [Use your own agent](#use-your-own-agent) ·
 [Reproduction](#reproduce-experiments) · [Installation](docs/installation.md) ·
-[Gateway](docs/gateway.md) · [Results](docs/results.md) ·
-[Contributing](CONTRIBUTING.md)
+[Documentation](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
 
-![Harness, gateway and backend with graph and fold feedback](assets/overview.svg)
+Self-Context sits between an LLM and its native harness. The model maintains
+an editable working graph and decides which tool observations to fold or
+restore. Task tools and model parameters stay unchanged.
+
+## Why Self-Context?
+
+Long interaction histories accumulate noise. Compression can also separate
+findings from the directions explored and the evidence behind a decision.
+Self-Context addresses both problems with structured findings and recoverable
+interaction history.
+
+![Paper Figure 1: context noise and exploration coherence](assets/paper/intro.png)
+
+- **Structured exploration:** record findings, hypotheses and failed attempts;
+  link evidence across branches and revise conclusions as the task progresses.
+- **Recoverable observations:** use `fold` to replace long tool results with
+  notes and `unfold` to restore the original results when needed.
+- **Native harness integration:** retain the agent's task tools and connect
+  through OpenAI or Anthropic message interfaces, without retraining the model.
+
+## Main results
+
+**Highest macro-average score among the nine evaluated methods with both
+backbones.** Across BrowseComp-Plus, Terminal-Bench 2.1 and QwenClawBench,
+Self-Context improves over Vanilla Harness on all six model/benchmark pairs.
+
+| Backbone | Vanilla Harness macro score | Self-Context macro score | Gain |
+|---|---:|---:|---:|
+| Qwen3.6-27B | 47.8% | **51.4%** | **+3.6 pp** |
+| Qwen3.8-27B | 64.1% | **69.8%** | **+5.7 pp** |
+
+With **Qwen3.8-27B**, the benchmark score improvements are:
+
+- **+4.2 percentage points** on BrowseComp-Plus: 53.1% to **57.3%**.
+- **+7.8 percentage points** on Terminal-Bench 2.1: 74.2% to **82.0%**.
+- **+5.2 percentage points** on QwenClawBench: 65.0% to **70.2%**.
+
+Higher scores come with fewer interaction turns on the code and working
+benchmarks. With Qwen3.8-27B, Terminal-Bench falls from **49.3 to 33.6 turns
+(31.8% fewer)** and QwenClawBench from **17.1 to 12.8 (25.1% fewer)**.
+These are interaction turns, not token counts, latency or total inference cost.
+
+![Paper Table 1: all nine methods with both model backbones](assets/paper/main_results.png)
+
+Scores above are the paper's reported means over three runs. Gains are
+**percentage points relative to Vanilla Harness**, not relative percentage
+increases. The original table includes standard deviations and all baselines.
+See [paper results and source data](docs/paper-results.md) for the complete
+numeric snapshot and metric definitions.
+
+<details>
+<summary>Component ablations and cumulative success from the paper</summary>
+
+Both management components matter. On Qwen3.8-27B, macro-average score falls
+from 69.8% to 64.0% without history management, 61.2% without graph management,
+and 57.6% for the XML-only variant.
+
+![Paper Table 2: component ablations with Qwen3.8-27B](assets/paper/ablations.png)
+
+The paper also compares cumulative success or score as agent turns increase,
+using Qwen3.8-27B across the three benchmarks:
+
+![Paper cumulative-success curves with Qwen3.8-27B](assets/paper/cumulative_success.png)
+
+</details>
+
+## Framework
+
+The model emits working-graph edits and history operations alongside its native
+task response. Self-Context applies them before building the next model input;
+the harness continues to execute the original tool calls.
+
+![Paper Figure 2: Self-Context pipeline, history management and working-graph edits](assets/paper/method.png)
+
+See [figure and table sources](assets/paper/README.md) for the manuscript
+snapshot and export details.
 
 ## Quick start
 
@@ -54,7 +126,8 @@ uv run --no-sync python quick_start.py \
   --upstream http://127.0.0.1:8000/v1 --model Qwen3.8-27B --provider openai
 ```
 
-### What the model writes
+<details>
+<summary>One native protocol turn and the resulting folded observation</summary>
 
 This ten-line view shows the demo's second reply and the tool observation sent
 in the next request. Graph operations are assistant content; the harness tool
@@ -74,6 +147,8 @@ next request, folded observation:
 {"role":"tool","tool_call_id":"call_1",
  "content":"Biography: Mira Vale was born in Larkspur. Consult archive:l ... [turn 1 folded by you: archive:vale: birthplace Larkspur; retained in f2. | 6,803 chars; unfold with <node op=\"unfold\" turns=\"1\"/>]"}
 ```
+
+</details>
 
 ## Use your own agent
 
@@ -184,9 +259,10 @@ uv run --no-sync self-context aggregate \
   "$OUTPUT_DIR/qwen38/bcp/self-context/seed-2"
 ```
 
-Smoke runs cannot be aggregated as full benchmark scores. No unfinalized scores
-are published here. See [results](docs/results.md) for completion and accounting
-rules and [running](docs/running.md) for all method identifiers and limits.
+Smoke runs cannot be aggregated as full benchmark scores. The results above
+are a snapshot of the manuscript, not output from the offline demo. See
+[aggregation](docs/results.md) for completion and accounting rules and
+[running](docs/running.md) for all method identifiers and limits.
 
 ### Outputs
 
@@ -219,7 +295,7 @@ harnesses/                benchmark agents and sandbox transport
 configs/                  model and native runtime settings
 scripts/                  preparation, matrix and release tools
 provenance/               source references and content manifests
-assets/                   documentation diagrams
+assets/paper/             original paper figure exports and result snapshots
 tests/                    offline and integration tests
 docs/                     setup, API and experiment guides
 ```
@@ -244,8 +320,5 @@ Provisional software citation only, pending verified paper metadata:
 }
 ```
 
-The documentation borrows the useful onboarding sequence from
-[AgentFlow](https://github.com/lupantech/AgentFlow): runnable quick start,
-preflight checks, own-model setup and explicit log documentation. This is a
-presentation reference, not an implementation or performance claim. See
-[contributing](CONTRIBUTING.md) for the source references and design rationale.
+See [contributing](CONTRIBUTING.md) for development checks and component
+source references.

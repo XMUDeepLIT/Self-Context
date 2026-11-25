@@ -58,6 +58,8 @@ SUFFIXES = {
     ".edn",
     ".spl",
     ".svg",
+    ".png",
+    ".tex",
 }
 EXTENSIONLESS = {
     "LICENSE",

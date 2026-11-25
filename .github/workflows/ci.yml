@@ -68,7 +68,7 @@ jobs:
             test_shared_install_and_window.py test_shared_entrypoints.py \
             test_shared_sse.py test_upstream_retry_policy.py \
             test_quick_start.py test_doctor.py test_context_settings.py \
-            test_ablations.py; do
+            test_ablations.py test_paper_assets.py; do
             cp "tests/$test" "$work/tests/"
           done
           cp -R tests/fixtures "$work/tests/"
