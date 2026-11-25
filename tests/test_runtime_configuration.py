@@ -6,11 +6,37 @@ from unittest import mock
 import pytest
 
 from self_context.config import Site
+from self_context.engine.proxy.settings import ContextProfile, ContextSettings
 from self_context.experiments import ABLATIONS, METHODS, MODELS, Experiment
 from self_context.gateway import GatewayConfig
 from self_context.runner import proxy_environment
-from self_context.runtime_configuration import method_profile
-from treeflow.proxy.settings import ContextProfile, ContextSettings
+from self_context.runtime_configuration import (
+    clean_launch_environment,
+    method_profile,
+)
+
+
+def test_environment_isolation_preserves_baseline_resources():
+    resources = {
+        "SELF_CONTEXT_ROOT": "/path/to/source",
+        "SELF_CONTEXT_FOLDAGENT_PATH": "/path/to/foldagent",
+        "SELF_CONTEXT_QWEN_TOKENIZER_ROOT": "/path/to/tokenizers/",
+        "SELF_CONTEXT_FOLDING_BOOKKEEPING_TOKENIZER": "/path/to/bookkeeping",
+        "SELF_CONTEXT_API_BASE": "http://127.0.0.1:8000/v1",
+        "SELF_CONTEXT_ANTHROPIC_VERSION": "2023-06-01",
+        "MODEL_API_KEY": "runtime-value",
+    }
+    inherited = {
+        **resources,
+        "SELF_CONTEXT_PROFILE": "fold_only",
+        "SELF_CONTEXT_CONCISE_NODES": "1",
+        "SELF_CONTEXT_MODE": "sla",
+        "SELF_CONTEXT_TRACE": "previous-run.jsonl",
+        "REACT_THINKING": "1",
+    }
+    before = dict(inherited)
+    assert clean_launch_environment(inherited) == resources
+    assert inherited == before
 
 
 @pytest.mark.parametrize("method", [*METHODS, *ABLATIONS])
@@ -44,12 +70,14 @@ def test_method_policy_survives_subprocess_boundary(
 
 
 def test_gateway_environment_is_explicit_and_app_local():
-    with mock.patch.dict(os.environ, {"TREEFLOW_UPSTREAM_MODEL": "inherited"}):
+    with mock.patch.dict(
+        os.environ, {"SELF_CONTEXT_UPSTREAM_MODEL": "inherited"}
+    ):
         first = GatewayConfig.from_environment(
             {
                 "SELF_CONTEXT_PROFILE": "self_context",
-                "TREEFLOW_UPSTREAM_MODEL": "first",
-                "TREEFLOW_WINDOW": "131072",
+                "SELF_CONTEXT_UPSTREAM_MODEL": "first",
+                "SELF_CONTEXT_WINDOW": "131072",
             }
         )
         second = GatewayConfig.from_environment({})
@@ -73,18 +101,18 @@ def test_gateway_settings_capture_transport_policy(tmp_path):
 
     first = GatewayConfig.from_environment(
         {
-            "TREEFLOW_UPSTREAM_RETRIES": "0",
-            "TREEFLOW_UPSTREAM_PRIORITY": "low",
-            "TREEFLOW_TRACE": str(tmp_path / "first.jsonl"),
-            "TREEFLOW_TRACE_FULL": str(tmp_path / "first.full.jsonl.gz"),
+            "SELF_CONTEXT_UPSTREAM_RETRIES": "0",
+            "SELF_CONTEXT_UPSTREAM_PRIORITY": "low",
+            "SELF_CONTEXT_TRACE": str(tmp_path / "first.jsonl"),
+            "SELF_CONTEXT_TRACE_FULL": str(tmp_path / "first.full.jsonl.gz"),
         }
     )
     second = GatewayConfig.from_environment(
         {
-            "TREEFLOW_UPSTREAM_RETRIES": "2",
-            "TREEFLOW_UPSTREAM_PRIORITY": "normal",
-            "TREEFLOW_TRACE": str(tmp_path / "second.jsonl"),
-            "TREEFLOW_TRACE_FULL": str(tmp_path / "second.full.jsonl.gz"),
+            "SELF_CONTEXT_UPSTREAM_RETRIES": "2",
+            "SELF_CONTEXT_UPSTREAM_PRIORITY": "normal",
+            "SELF_CONTEXT_TRACE": str(tmp_path / "second.jsonl"),
+            "SELF_CONTEXT_TRACE_FULL": str(tmp_path / "second.full.jsonl.gz"),
         }
     )
     transport = httpx.MockTransport(lambda request: httpx.Response(200))
@@ -168,17 +196,17 @@ def test_request_policy_lives_through_native_sse_finalization(tmp_path):
 
     import httpx
 
+    from self_context.engine.proxy.settings import current_settings
     from self_context.gateway import create_app
-    from treeflow.proxy.settings import current_settings
 
     full_trace = tmp_path / "stream.full.jsonl.gz"
     config = GatewayConfig.from_environment(
         {
-            "TREEFLOW_MODE": "passthrough",
-            "TREEFLOW_UPSTREAM_MODEL": "mock-model",
-            "TREEFLOW_TRACE": str(tmp_path / "trace.jsonl"),
-            "TREEFLOW_TRACE_FULL": str(full_trace),
-            "TREEFLOW_UPSTREAM_RETRIES": "0",
+            "SELF_CONTEXT_MODE": "passthrough",
+            "SELF_CONTEXT_UPSTREAM_MODEL": "mock-model",
+            "SELF_CONTEXT_TRACE": str(tmp_path / "trace.jsonl"),
+            "SELF_CONTEXT_TRACE_FULL": str(full_trace),
+            "SELF_CONTEXT_UPSTREAM_RETRIES": "0",
         }
     )
     wire = (

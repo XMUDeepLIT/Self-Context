@@ -5,18 +5,16 @@ from __future__ import annotations
 import asyncio
 import json
 
+from self_context.engine.proxy import native, native_limits
+from self_context.engine.proxy.adapters import parse_openai_request
+from self_context.engine.proxy.delivery import delivery_problem
+from self_context.engine.proxy.native_ops import _take_graph_calls
+from self_context.engine.proxy.pipeline import run_turn
+from self_context.engine.proxy.ptypes import UpstreamReply
+from self_context.engine.proxy.record import Recorder
+from self_context.engine.proxy.session import SessionStore
+from self_context.engine.proxy.settings import ContextSettings
 from tests.engine.helpers import run_async
-from treeflow.proxy import native, pipeline
-from treeflow.proxy.adapters import parse_openai_request
-from treeflow.proxy.pipeline import (
-    _take_graph_calls,
-    delivery_problem,
-    run_turn,
-)
-from treeflow.proxy.ptypes import UpstreamReply
-from treeflow.proxy.record import Recorder
-from treeflow.proxy.session import SessionStore
-from treeflow.proxy.settings import ContextSettings
 
 BASH_TOOL = {
     "type": "function",
@@ -82,7 +80,7 @@ class ScriptUp:
 async def turn(up, msgs, tools=None, max_tokens=None, store=None):
     store = store or SessionStore()
     req = parse_openai_request(body(msgs, tools, max_tokens))
-    req.model, req.mode = "mock", "treeflow3"
+    req.model, req.mode = "mock", "self_context"
     res = await run_turn(req, store, up, Recorder("/dev/null"), 0)
     return res, store, store.get(res.session_id)
 
@@ -197,7 +195,7 @@ async def test_graph_operations_in_tool_calls(configure_settings):
         ]
     }
     taken = _take_graph_calls(r, {"bash"})
-    from treeflow.parse import parse_operations
+    from self_context.engine.parse import parse_operations
 
     ops = [o for t in taken for o in parse_operations(t)]
     assert (
@@ -397,7 +395,7 @@ def _conv(n_turns, obs_len):
 async def test_shedding_uses_last_unshed_token_density(
     configure_settings, monkeypatch
 ):
-    from treeflow.graph import Graph
+    from self_context.engine.graph import Graph
 
     g = Graph()
     g.add("g", "goal", turn=0, type="goal")
@@ -431,7 +429,7 @@ async def test_shedding_uses_last_unshed_token_density(
         out_b, _ = native.build_native(conv, g, 0, [], self_info=dict(info))
         assert out_a == out_b, "P3: floor 0 / absent -> identical output"
         # pipeline: floor only when the previous request shed turns
-        monkeypatch.setattr(pipeline, "_WINDOW", win)
+        monkeypatch.setattr(native_limits, "_WINDOW", win)
 
         class SizedUp(ScriptUp):
 
@@ -573,29 +571,29 @@ async def test_in_flight_sessions_survive_ttl_and_snapshot_resets_count(
     configure_settings, tmp_path
 ):
     st = SessionStore(ttl_seconds=0.05)
-    s, _ = st.resolve(TASK, "treeflow3", "m", "S", [])
+    s, _ = st.resolve(TASK, "self_context", "m", "S", [])
     p, _ = st.resolve(TASK, "passthrough", "m", "S", [])
     st.begin(s)
     await asyncio.sleep(0.1)
     st.resolve(
-        [{"role": "user", "content": "other"}], "treeflow3", "m", "S", []
+        [{"role": "user", "content": "other"}], "self_context", "m", "S", []
     )
     assert (
         st.get(s.session_id) is not None
-    ), "D1: in-flight treeflow3 session survives TTL"
+    ), "D1: in-flight self_context session survives TTL"
     assert (
         st.get(p.session_id) is None
     ), "D1: idle passthrough session evicted exactly as before"
     st.end(s)
     st.resolve(
-        [{"role": "user", "content": "other2"}], "treeflow3", "m", "S", []
+        [{"role": "user", "content": "other2"}], "self_context", "m", "S", []
     )
     assert (
         st.get(s.session_id) is not None
     ), "D1: end() refreshes last_seen (retry right after a long request finds it)"
     await asyncio.sleep(0.1)
     st.resolve(
-        [{"role": "user", "content": "other3"}], "treeflow3", "m", "S", []
+        [{"role": "user", "content": "other3"}], "self_context", "m", "S", []
     )
     assert st.get(s.session_id) is None, "D1: idle again past TTL -> evicted"
 
@@ -606,7 +604,7 @@ async def test_in_flight_sessions_survive_ttl_and_snapshot_resets_count(
 
     st = SessionStore()
     req = parse_openai_request(body(TASK))
-    req.model, req.mode = "mock", "treeflow3"
+    req.model, req.mode = "mock", "self_context"
     try:
         await run_turn(req, st, Boom(), Recorder("/dev/null"), 0)
     except RuntimeError:

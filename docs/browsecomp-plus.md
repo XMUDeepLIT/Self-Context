@@ -99,9 +99,9 @@ per document, and float32 posting weights and lengths.
 | Tool setting | Default | Caller range |
 | --- | --- | --- |
 | Search results | 10 | 1–20 |
-| Search snippet | 512 tokens | — |
+| Search snippet | 512 tokens | ,  |
 | Document window | 150 lines | 1–400 |
-| Document page cap after line numbering | 4,000 tokens | — |
+| Document page cap after line numbering | 4,000 tokens | ,  |
 
 Snippet and page limits use the Qwen3-8B tokenizer with
 `add_special_tokens=False`. The indexing cap counts lexical tokens separately.

@@ -6,7 +6,7 @@ Baseline policies support Qwen3.6-27B and Qwen3.8-27B on BrowseComp-Plus (830 ta
 
 | Policy | Upstream | Source reference | License |
 |---|---|---|---|
-| Vanilla | Project passthrough | `src/treeflow/proxy` | Project license pending |
+| Vanilla | Project passthrough | `src/self_context/engine/proxy` | Apache-2.0 |
 | SLA | [stateless-language-agents](https://github.com/Alex-q-z/stateless-language-agents) | `1271183f6c73729d0c5e1602e12951fba59cf657` | No software license in the paper-only repository |
 | CLM | [context-language-models](https://github.com/facebookresearch/context-language-models) | `648a48b2b2305624b58204288367026823911828` + packaged patch | CC BY-NC 4.0 |
 | SPELL | [spell](https://github.com/lukejoconnor/spell) | `29cc920158124747022a6e5bc607c59ffd1e89ff` + packaged changes | MIT |
@@ -15,7 +15,7 @@ Baseline policies support Qwen3.6-27B and Qwen3.8-27B on BrowseComp-Plus (830 ta
 | Self-Compacting | [selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT; retain NOTICE |
 | MEM1 | [MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` (inference-file/license reference) | MIT |
 
-Keep component licenses and notices when redistributing. CLM's noncommercial terms apply to its fetched code and patch-derived implementation. Both memory-method directories include the shared SelfCompact dependency with its license and notice. Project-owned adapters still need a release-license decision.
+Keep component licenses and notices when redistributing. CLM's noncommercial terms apply to its fetched code and patch-derived implementation. Both memory-method directories include the shared SelfCompact dependency with its license and notice. First-party adapters use Apache-2.0; this does not change component restrictions.
 
 ## Acquire and check sources
 
@@ -23,7 +23,7 @@ From the release root with Python 3.12:
 
 ```sh
 python scripts/vendor_baselines.py --verify
-python -m unittest discover -s tests -p test_baseline_sources.py -v
+uv run --no-sync python -m pytest tests/test_baseline_sources.py -v
 
 python scripts/vendor_baselines.py --fetch clm --destination external/clm
 python scripts/vendor_baselines.py --fetch mem1 --destination external/mem1
@@ -38,10 +38,10 @@ CLM fetch checks out the pinned revision, applies `patches/local.patch` and chec
 Use separate environments where Harbor versions differ.
 
 - **SLA:** standard-library adapter with Advisor and Worker prompts.
-- **CLM:** Python `>=3.12,<3.14`, `harbor==0.16.1`, `litellm>=1.70,<2`, `tiktoken>=0.7`, `pyyaml>=6.0`. BCP retrieval uses packaged `treeflow.env_bcp`.
+- **CLM:** Python `>=3.12,<3.14`, `harbor==0.16.1`, `litellm>=1.70,<2`, `tiktoken>=0.7`, `pyyaml>=6.0`. BCP retrieval uses packaged `self_context.engine.env_bcp`.
 - **SPELL:** install Clojure CLI and Java 21, then invoke `build_bundle.sh` to build Maven dependencies, AOT classes and a `jlink` runtime. Keep `upstream/data/pricing.edn` with the runtime resources and use the Maven pins in `upstream/deps.edn`. Supply the TB musl shim separately. JREs, JARs and built bundles are external assets.
 - **ACM:** the sandbox requires mini-swe-agent **2.4.6**, litellm **1.86.2**, openai **2.53.0**, pydantic **2.12.5**, and jinja2. Stage the two payload modules before importing the actor; the offline installer also needs its source/wheel assets.
-- **Context-Folding:** set `SELF_CONTEXT_FOLDAGENT_PATH` to the fetched FoldAgent checkout. Dependencies include `ray`, `tensordict`, `torch`, `transformers`, `numpy`, `omegaconf`, `aiohttp`, `httpx`, `pydantic`, `requests` and `unidiff==1.0.1`; consult upstream `requirements.txt` for ranges and resolve the full environment. Keep the BCP v5–v8 adapter chain together. Native TB uses `native_bridge_tb_binding1101.py`; QC uses `native_bridge_qc_aux1031.py` with `native_bridge_qc_v4.py` and the base bridge.
+- **Context-Folding:** set `SELF_CONTEXT_FOLDAGENT_PATH` to the fetched FoldAgent checkout. Dependencies include `ray`, `tensordict`, `torch`, `transformers`, `numpy`, `omegaconf`, `aiohttp`, `httpx`, `pydantic`, `requests` and `unidiff==1.0.1`; consult upstream `requirements.txt` for ranges and resolve the full environment. Use `baselines/folding/run_bcp.py` for BCP, `baselines/folding/native_bridge_tb.py` for TB, and `baselines/folding/native_bridge_qc.py` for QC. Shared native CLI evidence handling lives in `baselines/context_policies/native_cli_evidence.py`.
 - **Self-Compacting / MEM1:** each directory includes its controller/bridge and shared policy dependencies. Runtime needs `httpx`, `transformers` and the selected tokenizer. Keep `official/selfcompact/evaluation/browsecomp.py` and `official/mem1_public/Mem1/inference/data_pipelines.py` in both roots: `run_bcp.py` reads them at runtime. The OpenClaw adapters require the build and patch checks described in [QwenClawBench](qwenclawbench.md).
 
 ### Environment inputs
@@ -56,7 +56,7 @@ Supply credentials at runtime, outside source assets and generated job configs. 
 | `SELF_CONTEXT_QWEN_TOKENIZER_ROOT` | Tokenizer directory prefix, **including a trailing separator**; lookup appends `model + '-FP8'` |
 | `SELF_CONTEXT_FOLDING_BOOKKEEPING_TOKENIZER` | Qwen2.5-7B-Instruct bookkeeping tokenizer, separate from the actor tokenizer |
 | `SELF_CONTEXT_FOLDAGENT_PATH` | Fetched FoldAgent checkout |
-| `SELF_CONTEXT_SPELL_BASELINE`, `SELF_CONTEXT_TREE_FLOW`, `SELF_CONTEXT_TASKS830_JSONL`, `SELF_CONTEXT_PYTHON`, `SELF_CONTEXT_SPELL_JOBS`, `SELF_CONTEXT_SHIM` | SPELL adapter paths; use package roots, supplied task data and new output directories |
+| `SELF_CONTEXT_SPELL_BASELINE`, `SELF_CONTEXT_ENGINE`, `SELF_CONTEXT_TASKS830_JSONL`, `SELF_CONTEXT_PYTHON`, `SELF_CONTEXT_SPELL_JOBS`, `SELF_CONTEXT_SHIM` | SPELL adapter paths; use package roots, supplied task data and new output directories |
 | `FOLD_ENDPOINT`, `FOLD_TOOL_WORKERS`, `FOLD_CPU_REQUEST` | Folding transport/thread-worker settings; these do not allocate a Pod |
 
 ## Limits and accounting

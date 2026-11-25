@@ -33,15 +33,21 @@ class SpellTBAgent(BaseInstalledAgent):
     _RESP = "spell-response.json"
     _OUT = "spell-output.txt"
 
+    # Preserve the installed-agent positional and keyword constructor contract.
+    # pylint: disable-next=keyword-arg-before-vararg
     def __init__(
         self,
         logs_dir: Path,
         model_name: str | None = None,
         api_base: str = os.environ["SELF_CONTEXT_API_BASE"],
+        # Keep the native callback signature, including unused parameters.
+        # pylint: disable-next=unused-argument
         priority: str = "low",
-        depth: int = 100,  # step limit: max nested model turns (= our 100-step cap)
+        # step limit: max nested model turns (= our 100-step cap)
+        depth: int = 100,
         budget: float = 0.0,  # USD cap; 0 = none (paper: $5 at GPT-5.4 prices)
-        sh_timeout: int = 600,  # per bash command (paper/authors' harbor adapter: 600 s)
+        # Native Harbor adapter uses 600 seconds per shell command.
+        sh_timeout: int = 600,
         temperature: float = 0.6,
         top_p: float = 0.95,
         max_tokens: int = 32768,
@@ -130,7 +136,8 @@ class SpellTBAgent(BaseInstalledAgent):
         await environment.upload_dir(MUSL_SHIM, "/tmp/harbor-spell-shim")
         await self.exec_as_root(
             environment,
-            command="tar -xf /tmp/harbor-spell/spell-bundle.tar -C /opt && rm -rf /tmp/harbor-spell"
+            command="tar -xf /tmp/harbor-spell/spell-bundle.tar "
+            "-C /opt && rm -rf /tmp/harbor-spell"
             " && chmod -R a+rX /opt/spell"
             " && sh /tmp/harbor-spell-shim/musl_shim.sh /tmp/harbor-spell-shim"
             " $(find /opt/spell/jre/bin -type f -perm -u+x)"
@@ -164,8 +171,13 @@ class SpellTBAgent(BaseInstalledAgent):
             f"mkdir -p {d} && cat > {d}/{self._REQ} <<'SPELL_PAYLOAD_EOF'\n"
             f"{json.dumps(req, ensure_ascii=False)}\n"
             "SPELL_PAYLOAD_EOF\n"
-            f"/opt/spell/bin/spell-bench --request {d}/{self._REQ} --response {d}/{self._RESP}"
-            f' > {d}/{self._OUT} 2>&1; echo "spell-bench exit $?" >> {d}/{self._OUT}; true'
+            f"/opt/spell/bin/spell-bench "
+            f"--request "
+            f"{d}/{self._REQ} "
+            f"--response "
+            f"{d}/{self._RESP}"
+            f' > {d}/{self._OUT} 2>&1; echo "spell-bench exit $?"'
+            f" >> {d}/{self._OUT}; true"
         )
         await environment.exec(command=cmd, env=self._env())
         resp = self._read_response()

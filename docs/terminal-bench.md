@@ -45,7 +45,7 @@ Guest proxying is off unless `AGENTENV_EGRESS_PROXY` is set. Host `HTTP_PROXY`, 
 
 Proxy URLs accept `http` or `https`, a host, optional port and optional trailing slash. Credentials, non-root paths, queries and fragments are rejected; validation errors do not print the value.
 
-Both AgentENV adapters—Harbor 0.20 `AgentEnvEnvironment` and Harbor 0.16.1 `ClmAgentEnv`—merge the same defaults **before template-environment cleanup**:
+Both AgentENV adapters, Harbor 0.20 `AgentEnvEnvironment` and Harbor 0.16.1 `ClmAgentEnv`, merge the same defaults **before template-environment cleanup**:
 
 - `HTTP_PROXY` / `http_proxy` and `HTTPS_PROXY` / `https_proxy` use the selected proxy.
 - `NO_PROXY` / `no_proxy` default to `localhost,127.0.0.1,::1` plus `NATIVE_ADVERTISE_HOST` when set. The host's existing `NO_PROXY=*` is not inherited.

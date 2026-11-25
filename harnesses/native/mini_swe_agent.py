@@ -614,12 +614,12 @@ def convert_and_save_trajectory(
         )
 
         trajectory_logger.debug(
-            f"Successfully converted trajectory to ATIF format: "
-            f"{atif_trajectory_path}"
+            "Successfully converted trajectory to ATIF format: %s",
+            atif_trajectory_path,
         )
 
     except Exception as e:
-        trajectory_logger.error(f"Failed to convert trajectory: {e}")
+        trajectory_logger.error("Failed to convert trajectory: %s", e)
         raise
 
 
@@ -766,7 +766,7 @@ class MiniSweAgentLocal(BaseInstalledAgent):
         # Trajectory export failures must not replace the actor result.
         # pylint: disable-next=broad-exception-caught
         except Exception as e:  # noqa: BLE001
-            self.logger.debug(f"Failed to load mini-swe-agent trajectory: {e}")
+            self.logger.debug("Failed to load mini-swe-agent trajectory: %s", e)
             return
 
         # Extract token usage from mini-swe-agent format
@@ -803,7 +803,7 @@ class MiniSweAgentLocal(BaseInstalledAgent):
         # pylint: disable-next=broad-exception-caught
         except Exception as e:  # noqa: BLE001
             self.logger.debug(
-                f"Failed to convert trajectory to ATIF format: {e}"
+                "Failed to convert trajectory to ATIF format: %s", e
             )
 
     @with_prompt_template

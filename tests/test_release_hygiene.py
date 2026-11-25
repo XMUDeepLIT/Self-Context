@@ -127,3 +127,62 @@ def test_private_environment_and_weights_are_rejected(tmp_path):
     (tmp_path / ".env").write_text("")
     (tmp_path / "model.safetensors").write_bytes(b"fixture")
     assert len(load_script().inspect(tmp_path)["problems"]) == 2
+
+
+@pytest.mark.parametrize(
+    "value", ["tree" + "flow", "TREE" + "FLOW", "Tree" + "Flow"]
+)
+def test_retired_identifier_is_rejected_in_text(tmp_path, value):
+    (tmp_path / "source.py").write_text(f"# {value}\n", encoding="utf-8")
+    report = load_script().inspect(tmp_path)
+    assert report["status"] == "FAIL"
+    assert report["problems"] == [
+        {
+            "path": "source.py",
+            "line": 1,
+            "reason": "Retired project identifier in text",
+        }
+    ]
+
+
+def test_retired_identifier_is_rejected_in_paths(tmp_path):
+    retired = "Tree" + "Flow"
+    (tmp_path / retired).mkdir()
+    (tmp_path / retired / "module.py").write_text("", encoding="utf-8")
+    report = load_script().inspect(tmp_path)
+    assert report["status"] == "FAIL"
+    assert len(report["problems"]) == 2
+    assert all(
+        problem["reason"] == "Retired project identifier in path"
+        for problem in report["problems"]
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "/" + "fs" + "/team/private",
+        "/" + "nvme" + "/user/data",
+        "10." + "1.2.3",
+        "192." + "168.1.2",
+        "172." + "16.1.2",
+    ],
+)
+def test_internal_infrastructure_is_rejected_without_echoing_value(
+    tmp_path, value
+):
+    (tmp_path / "settings.txt").write_text(value, encoding="utf-8")
+    report = load_script().inspect(tmp_path)
+    assert report["status"] == "FAIL"
+    assert value not in str(report)
+    assert (
+        report["problems"][0]["reason"]
+        == "Internal infrastructure reference; value withheld"
+    )
+
+
+def test_loopback_and_generic_paths_are_acceptable(tmp_path):
+    (tmp_path / "example.txt").write_text(
+        "http://127.0.0.1:8000/v1\n/path/to/native-sources\n", encoding="utf-8"
+    )
+    assert load_script().inspect(tmp_path)["status"] == "PASS"

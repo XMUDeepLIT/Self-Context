@@ -19,39 +19,42 @@ def make_site(tmp_path):
     )
 
 
-def test_original_v105_flags_and_complete_records(tmp_path, monkeypatch):
-    monkeypatch.setenv("TREEFLOW_V106", "1")
-    monkeypatch.setenv("TREEFLOW_TRACE_FULL", "stale.gz")
+def test_semantic_flags_and_complete_records(tmp_path, monkeypatch):
+    monkeypatch.setenv("SELF_CONTEXT_REDIRECT_STALLED", "1")
+    monkeypatch.setenv("SELF_CONTEXT_TRACE_FULL", "stale.gz")
     exp = Experiment("qwen38", "bcp", "self-context", 0)
     site = make_site(tmp_path)
     output = reserve_output(exp, site)
     env = proxy_environment(exp, site, output, 8001)
-    assert "TREEFLOW_V106" not in env
+    assert "SELF_CONTEXT_REDIRECT_STALLED" not in env
     assert (
-        env["TREEFLOW_SELF"]
-        == env["TREEFLOW_V105"]
-        == env["TREEFLOW_EVENT_CKPT"]
+        env["SELF_CONTEXT_SELF"]
+        == env["SELF_CONTEXT_CHECKPOINTS"]
+        == env["SELF_CONTEXT_EVENT_CKPT"]
         == "1"
     )
-    assert env["TREEFLOW_TRACE_FULL"] == str(output / "trace.full.jsonl.gz")
-    assert env["TREEFLOW_AUDIT_DIR"] == str(output / "wire")
-    assert env["TREEFLOW_WINDOW"] == "131072"
-    assert env["TREEFLOW_BUDGET"] == "0"
+    assert env["SELF_CONTEXT_TRACE_FULL"] == str(output / "trace.full.jsonl.gz")
+    assert env["SELF_CONTEXT_AUDIT_DIR"] == str(output / "wire")
+    assert env["SELF_CONTEXT_WINDOW"] == "131072"
+    assert env["SELF_CONTEXT_BUDGET"] == "0"
 
 
 def test_native_context_window_and_no_method_flags_for_vanilla(tmp_path):
     exp = Experiment("qwen36", "tb21", "vanilla", 0)
     site = make_site(tmp_path)
     env = proxy_environment(exp, site, tmp_path / "out", 8001)
-    assert env["TREEFLOW_WINDOW"] == "262144"
-    assert "TREEFLOW_V105" not in env
+    assert env["SELF_CONTEXT_WINDOW"] == "262144"
+    assert "SELF_CONTEXT_CHECKPOINTS" not in env
 
 
-def test_ablation_source_is_isolated(tmp_path):
+def test_ablation_uses_shared_engine(tmp_path):
     exp = Experiment("qwen38", "bcp", "graph-only", 0)
     env = proxy_environment(exp, make_site(tmp_path), tmp_path / "out", 8001)
-    assert env["TREEFLOW_ABLATION"] == "graph_only"
-    assert env["PYTHONPATH"].split(":")[0] == str(tmp_path / "ablations/src")
+    assert env["SELF_CONTEXT_PROFILE"] == "graph_only"
+    import os
+
+    assert env["PYTHONPATH"].split(os.pathsep)[0] == str(tmp_path / "src")
+    assert "ablations" not in env["PYTHONPATH"]
 
 
 def test_no_overwrite(tmp_path):

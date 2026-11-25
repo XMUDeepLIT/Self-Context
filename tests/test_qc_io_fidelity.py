@@ -74,7 +74,7 @@ def test_actual_staging_opts_into_stream_usage_only_for_buffered_gateway(
     source = {
         "models": {
             "providers": {
-                "v105": {
+                "actor": {
                     "api": "openai-completions",
                     "apiKey": "${OPENAI_API_KEY}",
                     "headers": {},
@@ -101,7 +101,7 @@ def test_actual_staging_opts_into_stream_usage_only_for_buffered_gateway(
     path.write_text(json.dumps(source))
     original_bytes = path.read_bytes()
     monkeypatch.setenv("QWENCLAW_OPENCLAW_HOME", str(home))
-    monkeypatch.setenv("QWENCLAW_PROVIDER", "v105")
+    monkeypatch.setenv("QWENCLAW_PROVIDER", "actor")
     output = tmp_path / "run"
     output.mkdir()
     staging.prepare(
@@ -110,7 +110,7 @@ def test_actual_staging_opts_into_stream_usage_only_for_buffered_gateway(
     staged = json.loads((output / "qc-actor/home/openclaw.json").read_text())
     expected = copy.deepcopy(source)
     if method in qc_runtime.BUFFERED_GATEWAY_METHODS:
-        expected["models"]["providers"]["v105"]["models"][0]["compat"] = dict(
+        expected["models"]["providers"]["actor"]["models"][0]["compat"] = dict(
             compat or {}, supportsUsageInStreaming=True
         )
     # Every other model, agent, sampling and prompt field is byte-identical when serialized equally.
@@ -119,7 +119,7 @@ def test_actual_staging_opts_into_stream_usage_only_for_buffered_gateway(
         == json.dumps(expected, sort_keys=True).encode()
     )
     assert path.read_bytes() == original_bytes
-    assert qc_runtime.config_for_actor(home, "v105") == source
+    assert qc_runtime.config_for_actor(home, "actor") == source
 
 
 def test_qc_judge_is_run_owned_guest_routable_and_host_credentials_are_separate(

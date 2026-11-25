@@ -27,6 +27,64 @@ SPEC.loader.exec_module(VENDOR)
 MANIFEST = json.loads((ROOT / "provenance/baseline_sources.json").read_text())
 
 
+def _vendor_fixture(tmp_path, monkeypatch):
+    baseline = tmp_path / "baselines/example"
+    baseline.mkdir(parents=True)
+    data = b"pass\n"
+    (baseline / "adapter.py").write_bytes(data)
+    support = b"Example adapter\n"
+    (baseline / "README.md").write_bytes(support)
+    manifest = {
+        "files": [
+            {
+                "path": "baselines/example/adapter.py",
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "bytes": len(data),
+            }
+        ],
+        "support_files": ["baselines/example/README.md"],
+        "support_hashes": {
+            "baselines/example/README.md": hashlib.sha256(support).hexdigest()
+        },
+    }
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setattr(VENDOR, "ROOT", tmp_path)
+    monkeypatch.setattr(VENDOR, "MANIFEST", path)
+    return manifest, path
+
+
+def test_vendor_rejects_incorrect_recorded_byte_count(tmp_path, monkeypatch):
+    manifest, path = _vendor_fixture(tmp_path, monkeypatch)
+    manifest["files"][0]["bytes"] += 1
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="Byte-count mismatch"):
+        VENDOR.verify()
+
+
+def test_vendor_rejects_duplicate_inventory_entries(tmp_path, monkeypatch):
+    manifest, path = _vendor_fixture(tmp_path, monkeypatch)
+    manifest["files"].append(manifest["files"][0])
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate baseline inventory"):
+        VENDOR.verify()
+
+
+def test_vendor_rejects_orphan_support_hash(tmp_path, monkeypatch):
+    manifest, path = _vendor_fixture(tmp_path, monkeypatch)
+    manifest["support_hashes"]["baselines/example/removed.py"] = "0" * 64
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="Support-file hash inventory"):
+        VENDOR.verify()
+
+
+def test_vendor_rejects_unlisted_baseline_file(tmp_path, monkeypatch):
+    _vendor_fixture(tmp_path, monkeypatch)
+    (tmp_path / "baselines/example/unlisted.py").write_bytes(b"pass\n")
+    with pytest.raises(ValueError, match="Unexpected/missing baseline files"):
+        VENDOR.verify()
+
+
 class TestBaselineSources:
 
     def test_offline_manifest_verification(self):

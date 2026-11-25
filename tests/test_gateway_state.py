@@ -14,16 +14,16 @@ from pathlib import Path
 import httpx
 import pytest
 
-from self_context.gateway import GatewayConfig, create_app
-from self_context.providers.checkpoint import SessionCheckpoint
-from self_context.providers.trace import RecordingTransport, WireTrace
-from tests.protocol_builders import anthropic_reply, openai_reply, request_body
-from treeflow.proxy.session import SessionStore
-from treeflow.proxy.settings import (
+from self_context.engine.proxy.session import SessionStore
+from self_context.engine.proxy.settings import (
     ContextProfile,
     ContextSettings,
     RuntimeSettings,
 )
+from self_context.gateway import GatewayConfig, create_app
+from self_context.providers.checkpoint import SessionCheckpoint
+from self_context.providers.trace import RecordingTransport, WireTrace
+from tests.protocol_builders import anthropic_reply, openai_reply, request_body
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def test_restart_restores_original_graph_fold_state_and_periodic_writer(
         context_settings=active,
         base_url="http://up/v1",
         model="actual",
-        default_mode="treeflow3",
+        default_mode="self_context",
         budget=0,
         trace_path=str(tmp_path / "turns"),
         snapshot_interval=0.01,
@@ -92,7 +92,7 @@ def test_restart_restores_original_graph_fold_state_and_periodic_writer(
         ):
             response = await client.post("/v1/chat/completions", json=body)
             assert response.status_code == 200, response.text
-            sid = response.headers["x-treeflow-session"]
+            sid = response.headers["x-self-context-session"]
             session = first.state.store.get(sid)
             assert (
                 session.folded == {1}
@@ -138,7 +138,7 @@ def test_restart_restores_original_graph_fold_state_and_periodic_writer(
             result = await client.post(
                 "/v1/chat/completions",
                 json=continued,
-                headers={"x-treeflow-session": sid},
+                headers={"x-self-context-session": sid},
             )
             assert result.status_code == 200, result.text
             assert restored.folded == set() and "done" in result.text
@@ -172,7 +172,7 @@ def test_native_signed_reply_binding_survives_restart_without_clients_or_keys(
         api_key="PROVIDER_SECRET",
         gateway_api_key="GATEWAY_SECRET",
         max_tokens=4096,
-        default_mode="treeflow3",
+        default_mode="self_context",
         session_file=str(tmp_path / "state.pkl"),
     )
     body = dict(request_body("anthropic", True), max_tokens=2048)
@@ -204,7 +204,7 @@ def test_native_signed_reply_binding_survives_restart_without_clients_or_keys(
                 headers={"x-api-key": "GATEWAY_SECRET"},
             )
             assert result.status_code == 200, result.text
-            sid = result.headers["x-treeflow-session"]
+            sid = result.headers["x-self-context-session"]
         async with (
             second.router.lifespan_context(second),
             httpx.AsyncClient(
@@ -239,7 +239,7 @@ def test_native_signed_reply_binding_survives_restart_without_clients_or_keys(
                 json=next_body,
                 headers={
                     "x-api-key": "GATEWAY_SECRET",
-                    "x-treeflow-session": sid,
+                    "x-self-context-session": sid,
                 },
             )
             assert final.status_code == 200, final.text
@@ -267,7 +267,11 @@ def test_same_pid_newer_app_cannot_be_overwritten_by_old_shutdown(tmp_path):
     async def scenario():
         async with old.router.lifespan_context(old):
             session, _ = old.state.store.resolve(
-                [{"role": "user", "content": "task"}], "treeflow3", "m", "", []
+                [{"role": "user", "content": "task"}],
+                "self_context",
+                "m",
+                "",
+                [],
             )
             session.graph.add("g", "old", turn=0, type="goal")
             await old.state.checkpoint._snapshot()
@@ -296,7 +300,7 @@ def test_same_pid_newer_app_cannot_be_overwritten_by_old_shutdown(tmp_path):
 def test_new_process_pid_owner_guard_preserves_newer_snapshot(tmp_path):
     store = SessionStore()
     session, _ = store.resolve(
-        [{"role": "user", "content": "task"}], "treeflow3", "m", "", []
+        [{"role": "user", "content": "task"}], "self_context", "m", "", []
     )
     session.graph.add("g", "parent", turn=0, type="goal")
     helper = SessionCheckpoint(store, {}, str(tmp_path / "state"), 1000)
@@ -340,8 +344,8 @@ def test_disabled_checkpoint_makes_no_files_and_cleanup_still_runs(
     monkeypatch, tmp_path
 ):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("TREEFLOW_TRACE", raising=False)
-    monkeypatch.delenv("TREEFLOW_SESSION_FILE", raising=False)
+    monkeypatch.delenv("SELF_CONTEXT_TRACE", raising=False)
+    monkeypatch.delenv("SELF_CONTEXT_SESSION_FILE", raising=False)
     app = create_app(GatewayConfig())
 
     async def scenario():
@@ -358,13 +362,15 @@ def test_disabled_checkpoint_makes_no_files_and_cleanup_still_runs(
 
 
 def test_session_file_env_fallback_and_interval(monkeypatch, tmp_path):
-    monkeypatch.delenv("TREEFLOW_SESSION_FILE", raising=False)
-    monkeypatch.setenv("TREEFLOW_TRACE", str(tmp_path / "trace"))
+    monkeypatch.delenv("SELF_CONTEXT_SESSION_FILE", raising=False)
+    monkeypatch.setenv("SELF_CONTEXT_TRACE", str(tmp_path / "trace"))
     assert GatewayConfig.from_env().session_file == str(
         tmp_path / "trace.sessions.pkl"
     )
-    monkeypatch.setenv("TREEFLOW_SESSION_FILE", str(tmp_path / "explicit.pkl"))
-    monkeypatch.setenv("TREEFLOW_SESSION_SNAPSHOT_INTERVAL", "0.125")
+    monkeypatch.setenv(
+        "SELF_CONTEXT_SESSION_FILE", str(tmp_path / "explicit.pkl")
+    )
+    monkeypatch.setenv("SELF_CONTEXT_SESSION_SNAPSHOT_INTERVAL", "0.125")
     config = GatewayConfig.from_env()
     assert (
         config.session_file == str(tmp_path / "explicit.pkl")
@@ -517,7 +523,7 @@ def test_checkpoint_failure_does_not_skip_backend_or_recorder_cleanup(
 def test_torn_native_binding_pair_is_not_restored(tmp_path):
     store = SessionStore()
     session, _ = store.resolve(
-        [{"role": "user", "content": "task"}], "treeflow3", "m", "", []
+        [{"role": "user", "content": "task"}], "self_context", "m", "", []
     )
     session.graph.add("g", "task", turn=0, type="goal")
     bindings = {

@@ -6,11 +6,11 @@ ACM, SPELL and CLM run as Harbor-installed agents on Terminal-Bench (89 tasks) a
 
 Dependency import and profile preparation only read and copy local files. Installation uses pip; executing the generated Harbor command starts trials. Run these commands from the release root with Python 3.12.
 
-For the group checkout layout:
+For a supplied native-source tree matching the layout below:
 
 ```sh
 python3.12 scripts/prepare_native.py \
-  --source-root /path/to/group/harness-test \
+  --source-root /path/to/native-sources \
   --output /path/to/new/native-dependencies
 ```
 

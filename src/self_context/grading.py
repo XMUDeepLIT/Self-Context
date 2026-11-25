@@ -9,7 +9,7 @@ import os
 import re
 from pathlib import Path
 
-from treeflow.judge_bcp import Judge
+from self_context.engine.judge_bcp import Judge
 
 from .results import validate_grades
 
@@ -147,7 +147,7 @@ def grade_bcp(
             {
                 "task_id": str(row["task_id"]),
                 "score": score,
-                "grade_source": "treeflow.judge_bcp.Judge.grade",
+                "grade_source": "self_context.engine.judge_bcp.Judge.grade",
                 "sources": [source],
                 "judge_model": site.judge_model,
                 "judge_response": raw,

@@ -6,10 +6,10 @@ import json
 import httpx
 import pytest
 
+from self_context.engine.proxy.settings import RuntimeSettings
+from self_context.engine.proxy.upstream import UpstreamError
 from self_context.providers import OpenAIBackend, WireTrace
 from tests.protocol_builders import openai_reply
-from treeflow.proxy.settings import RuntimeSettings
-from treeflow.proxy.upstream import UpstreamError
 
 
 @pytest.fixture

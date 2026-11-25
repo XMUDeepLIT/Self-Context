@@ -23,7 +23,7 @@ import time
 
 SB = os.environ["SELF_CONTEXT_SPELL_BASELINE"]
 HERE = os.path.join(SB, "bcp")
-TF = os.environ["SELF_CONTEXT_TREE_FLOW"]
+ENGINE_ROOT = os.environ["SELF_CONTEXT_ENGINE"]
 TASKS = os.environ["SELF_CONTEXT_TASKS830_JSONL"]
 PY = os.environ["SELF_CONTEXT_PYTHON"]
 GAPS = ("abnormal", "upstream_unreachable")
@@ -168,7 +168,7 @@ class Runner:
         self.model = model
         self.args = args
         self.out = (
-            os.path.join(TF, "results_proxy", args.tag)
+            os.path.join(ENGINE_ROOT, "results_proxy", args.tag)
             if not args.out
             else args.out
         )

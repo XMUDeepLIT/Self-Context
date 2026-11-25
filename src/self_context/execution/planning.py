@@ -100,7 +100,7 @@ def plan_launch(
     if experiment.method in {"graph-only", "fold-only"}:
         resources.require_file(
             plan,
-            site.root / "src/treeflow/proxy/settings.py",
+            site.root / "src/self_context/engine/proxy/settings.py",
             "context profile settings",
         )
     if experiment.method == "sla":

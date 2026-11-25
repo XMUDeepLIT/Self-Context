@@ -30,9 +30,9 @@ def test_experiments_clear_inherited_anthropic_selection(
     assert env["SELF_CONTEXT_PROVIDER"] == "openai"
     assert "SELF_CONTEXT_ANTHROPIC_MAX_TOKENS" not in env
     assert "SELF_CONTEXT_ANTHROPIC_VERSION" not in env
-    assert env["TREEFLOW_UPSTREAM_URL"] == site.model_base_url
+    assert env["SELF_CONTEXT_UPSTREAM_URL"] == site.model_base_url
     assert env["SELF_CONTEXT_FOLDAGENT_PATH"] == "/operator/foldagent"
-    assert env["TREEFLOW_TRACE_FULL"] == str(
+    assert env["SELF_CONTEXT_TRACE_FULL"] == str(
         tmp_path / "run/trace.full.jsonl.gz"
     )
     assert os.environ["SELF_CONTEXT_PROVIDER"] == "anthropic"

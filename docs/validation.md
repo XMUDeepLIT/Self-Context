@@ -14,7 +14,7 @@ Individual commands are available as `make format-check`, `make lint`,
 Pyink uses 80 columns and four-space indentation. Ruff checks Google-style
 docstrings, with pytest-specific docstring exceptions. Pylint uses the Google
 style guide configuration in `.pylintrc` for both `src/self_context` and
-`src/treeflow`. Upstream snapshots are excluded from first-party formatting and
+`src/self_context/engine`. Upstream snapshots are excluded from first-party formatting and
 Ruff checks by their actual paths in `pyproject.toml`.
 
 Tests cover graph operations, context reconstruction, message codecs, model

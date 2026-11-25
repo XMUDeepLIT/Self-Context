@@ -15,7 +15,7 @@ index c5a8c90..56523c7 100644
  
  def slugify_model(model_id: str) -> str:
 -    return model_id.replace("/", "-").replace(".", "-")
-+    # [qwenclaw-local] also map '+' etc. (e.g. "v105/Qwen3.8-27B+treeflow3") -- docker container
++    # [qwenclaw-local] also map '+' etc. (e.g. "Qwen3.8-27B+self-context") -- docker container
 +    # names and openclaw agent ids only accept [A-Za-z0-9_.-].
 +    return re.sub(r"[^A-Za-z0-9_-]", "-", model_id.replace("/", "-").replace(".", "-"))
  
@@ -41,7 +41,7 @@ index dd44bd6..3a4a6e7 100644
 -                "chown 1000:1000 on openclaw copy failed (run as root?): %s",
 -                chown_result.stderr or chown_result.stdout,
 -            )
-+            # [qwenclaw-local] non-root runner (uid 2243 in our pods): host chown is not permitted
++            # [qwenclaw-local] non-root host runner: host chown is not permitted
 +            # and openclaw fchmod()s its config, so the files must really be owned by uid 1000.
 +            # Do the chown as root in a throw-away container of the same image.
 +            subprocess.run(["docker", "run", "--rm", "-u", "0", "--entrypoint", "chown",

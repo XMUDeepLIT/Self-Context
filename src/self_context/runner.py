@@ -15,7 +15,7 @@ from .config import Site
 from .execution.listeners import child_socket
 from .experiments import MODELS, Experiment
 from .network import Listener
-from .runtime_configuration import method_profile
+from .runtime_configuration import clean_launch_environment, method_profile
 
 
 class RunConfigurationError(ValueError):
@@ -28,9 +28,8 @@ def proxy_environment(
     """Build method settings independently of inherited shell flags."""
     env = {
         key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("TREEFLOW_", "REACT_"))
-        and key
+        for key, value in clean_launch_environment(os.environ).items()
+        if key
         not in {
             "SELF_CONTEXT_ANTHROPIC_MAX_TOKENS",
             "SELF_CONTEXT_ANTHROPIC_VERSION",
@@ -40,27 +39,24 @@ def proxy_environment(
     model = MODELS[experiment.model]
     tokenizer = site.model_dir / f"{model}-FP8"
     paths = [site.root / "src", site.root]
-    if experiment.method in ("graph-only", "fold-only"):
-        paths.insert(0, site.root / "ablations/src")
-        env["TREEFLOW_ABLATION"] = experiment.method.replace("-", "_")
     env.update(policy.subprocess_environment())
     env.update(
         {
             "PYTHONPATH": os.pathsep.join(map(str, paths)),
-            "TREEFLOW_UPSTREAM": "real",
-            "TREEFLOW_UPSTREAM_URL": site.model_base_url,
-            "TREEFLOW_UPSTREAM_KEY": site.api_key,
-            "TREEFLOW_UPSTREAM_MODEL": model,
-            "TREEFLOW_TOKENIZER": str(tokenizer),
-            "TREEFLOW_WINDOW": str(
+            "SELF_CONTEXT_UPSTREAM": "real",
+            "SELF_CONTEXT_UPSTREAM_URL": site.model_base_url,
+            "SELF_CONTEXT_UPSTREAM_KEY": site.api_key,
+            "SELF_CONTEXT_UPSTREAM_MODEL": model,
+            "SELF_CONTEXT_TOKENIZER": str(tokenizer),
+            "SELF_CONTEXT_WINDOW": str(
                 131072 if experiment.benchmark == "bcp" else 262144
             ),
-            "TREEFLOW_BUDGET": "0",
-            "TREEFLOW_TRACE": str(output / "trace.jsonl"),
-            "TREEFLOW_TRACE_FULL": str(output / "trace.full.jsonl.gz"),
-            "TREEFLOW_AUDIT_DIR": str(output / "wire"),
-            "TREEFLOW_SESSION_FILE": str(output / "sessions.pkl"),
-            "TREEFLOW_MODE": policy.mode,
+            "SELF_CONTEXT_BUDGET": "0",
+            "SELF_CONTEXT_TRACE": str(output / "trace.jsonl"),
+            "SELF_CONTEXT_TRACE_FULL": str(output / "trace.full.jsonl.gz"),
+            "SELF_CONTEXT_AUDIT_DIR": str(output / "wire"),
+            "SELF_CONTEXT_SESSION_FILE": str(output / "sessions.pkl"),
+            "SELF_CONTEXT_MODE": policy.mode,
             "SLA_BASELINE_DIR": str(site.root / "baselines/sla"),
             "BCP_ROOT": str(output / "bcp"),
             "BCP_BUILD": str(site.data_dir / "bcp/build"),
@@ -167,7 +163,7 @@ def bcp_proxy_command(
     command = [
         sys.executable,
         "-m",
-        "treeflow.proxy.react_client",
+        "self_context.engine.proxy.react_client",
         "--proxy",
         f"http://127.0.0.1:{port}/v1",
         "--model",

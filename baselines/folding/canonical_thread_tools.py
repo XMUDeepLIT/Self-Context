@@ -19,6 +19,8 @@ _clone_lock = threading.Lock()
 def install(env_bcp: ModuleType) -> None:
     """Bind canonical encode/decode helpers to independent tokenizer copies."""
     env_bcp.prewarm()
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     import common
 
     template = common.tokenizer()
@@ -29,11 +31,19 @@ def install(env_bcp: ModuleType) -> None:
                 _local.tokenizer = copy.deepcopy(template)
         return _local.tokenizer
 
+    # Keep the native callback signature, including unused parameters.
+    # pylint: disable-next=unused-argument
     def encode(original, text: str) -> list[int]:
         return tokenizer().encode(text, add_special_tokens=False)
 
+    # Keep the native callback signature, including unused parameters.
+    # pylint: disable-next=unused-argument
     def decode(original, ids: list[int]) -> str:
         return tokenizer().decode(ids)
 
+    # Native adapter binds the canonical private tool contract unchanged.
+    # pylint: disable-next=protected-access
     env_bcp._encode = encode
+    # Native adapter binds the canonical private tool contract unchanged.
+    # pylint: disable-next=protected-access
     env_bcp._decode = decode

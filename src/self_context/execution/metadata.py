@@ -22,7 +22,7 @@ SECRET = re.compile(
 def public_environment(env: dict[str, str], site: Site) -> dict[str, str]:
     """Select non-secret launch settings for the run manifest."""
     prefixes = (
-        "TREEFLOW_",
+        "SELF_CONTEXT_",
         "REACT_",
         "SELF_CONTEXT_",
         "BCP_",

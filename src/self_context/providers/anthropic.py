@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from self_context.engine.proxy.ptypes import UpstreamReply
 from self_context.protocols import ProtocolError, codec_for
-from treeflow.proxy.ptypes import UpstreamReply
 
 from .base import ModelBackend, ModelTransport, ProviderError
 from .transport import HTTPTransport
@@ -38,7 +38,9 @@ class AnthropicBackend(ModelBackend):
         self.extra = {} if extra is None else extra
         if not isinstance(self.extra, dict):
             # Keep ValueError for the existing schema-validation API.
-            raise ValueError("TREEFLOW_UPSTREAM_EXTRA must be a JSON object")  # noqa: TRY004
+            raise ValueError(  # noqa: TRY004
+                "SELF_CONTEXT_UPSTREAM_EXTRA must be a JSON object"
+            )
         self.extra = dict(self.extra)
         self.transport = transport or HTTPTransport(**http_options)
         self.openai, self.anthropic = (

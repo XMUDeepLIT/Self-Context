@@ -116,8 +116,8 @@ def test_full_command_matrix_is_side_effect_free(
 
 
 def test_method_environment_and_secret_redaction(site, monkeypatch):
-    monkeypatch.setenv("TREEFLOW_V107", "1")
-    monkeypatch.setenv("TREEFLOW_TRACE", "stale")
+    monkeypatch.setenv("SELF_CONTEXT_CONCISE_NODES", "1")
+    monkeypatch.setenv("SELF_CONTEXT_TRACE", "stale")
     site = Site(
         site.root,
         site.model_base_url,
@@ -130,15 +130,15 @@ def test_method_environment_and_secret_redaction(site, monkeypatch):
         Experiment("qwen38", "bcp", "self-context", 0), site, 2
     )
     env = plan["environment"]
-    assert "TREEFLOW_V107" not in env
+    assert "SELF_CONTEXT_CONCISE_NODES" not in env
     assert (
-        env["TREEFLOW_SELF"]
-        == env["TREEFLOW_V105"]
-        == env["TREEFLOW_EVENT_CKPT"]
+        env["SELF_CONTEXT_SELF"]
+        == env["SELF_CONTEXT_CHECKPOINTS"]
+        == env["SELF_CONTEXT_EVENT_CKPT"]
         == "1"
     )
-    assert env["TREEFLOW_TRACE_FULL"].endswith("trace.full.jsonl.gz")
-    assert env["TREEFLOW_AUDIT_DIR"].endswith("wire")
+    assert env["SELF_CONTEXT_TRACE_FULL"].endswith("trace.full.jsonl.gz")
+    assert env["SELF_CONTEXT_AUDIT_DIR"].endswith("wire")
     assert "secret-test-actor" not in json.dumps(plan)
     assert plan["selected_tasks"] == 2
 
@@ -249,7 +249,7 @@ def test_local_bcp_launch_uses_parent_helpers(site, monkeypatch):
     @contextmanager
     def proxy(env, port, output):
         assert port == 19999
-        assert env["TREEFLOW_V105"] == "1"
+        assert env["SELF_CONTEXT_CHECKPOINTS"] == "1"
         calls.append("proxy")
         yield
 
@@ -533,7 +533,7 @@ def test_bcp_all_policies_use_exactly_one_128k_gate_and_auth_transport(site):
         env = environment.for_run(
             experiment, site, Path(plan["output"]), 8420, 8421
         )
-        assert env["TREEFLOW_UPSTREAM_URL"] == "http://127.0.0.1:8421/v1"
+        assert env["SELF_CONTEXT_UPSTREAM_URL"] == "http://127.0.0.1:8421/v1"
         assert env["SELF_CONTEXT_API_BASE"] == "http://127.0.0.1:8420/v1"
         assert (
             env["SELF_CONTEXT_MODEL_URL"]
@@ -541,19 +541,39 @@ def test_bcp_all_policies_use_exactly_one_128k_gate_and_auth_transport(site):
         )
         assert env["SELF_CONTEXT_SPELL_JOBS"].startswith(plan["output"])
         if method not in settings.PROXY_METHODS:
-            assert env["TREEFLOW_MODE"] == "passthrough"
+            assert env["SELF_CONTEXT_MODE"] == "passthrough"
 
 
-def test_qc_folding_uses_auxiliary_aware_bridge(site):
+@pytest.mark.parametrize(
+    ("benchmark", "bridge"),
+    [("qwenclaw", "native_bridge_qc.py"), ("tb21", "native_bridge_tb.py")],
+)
+def test_folding_uses_consolidated_native_bridge(site, benchmark, bridge):
     plan = launching.plan_launch(
-        Experiment("qwen38", "qwenclaw", "context-folding", 0), site
+        Experiment("qwen38", benchmark, "context-folding", 0), site
     )
     policy = next(
         row["argv"] for row in plan["commands"] if row["role"] == "policy"
     )
-    assert policy[policy.index("--source") + 1].endswith(
-        "native_bridge_qc_aux1031.py"
+    assert policy[policy.index("--source") + 1].endswith(bridge)
+
+
+def test_bcp_folding_uses_consolidated_driver(site):
+    plan = launching.plan_launch(
+        Experiment("qwen38", "bcp", "context-folding", 0), site, limit=2
     )
+    actor = next(
+        row["argv"] for row in plan["commands"] if row["role"] == "actor"
+    )
+    assert Path(actor[1]).name == "run_bcp.py"
+    assert actor[actor.index("--workers") + 1] == "2"
+    assert plan["budgets"] == {
+        "model_calls": 36,
+        "external_tool_calls": 30,
+        "context_tokens": 131072,
+        "session_seconds": 5400,
+        "native_action_seconds": 120,
+    }
 
 
 def test_import_preflight_dynamically_checks_real_class(site, monkeypatch):
@@ -1198,7 +1218,7 @@ def test_bcp_fixed_proxy_port_is_resolved_once_and_used_by_actual_services(
             == "http://127.0.0.1:19443/v1"
         )
         assert (
-            kwargs["env"]["TREEFLOW_UPSTREAM_URL"]
+            kwargs["env"]["SELF_CONTEXT_UPSTREAM_URL"]
             == "http://127.0.0.1:19997/v1"
         )
 
@@ -1440,7 +1460,9 @@ def test_vm_client_credentials_are_ingress_only_and_plans_contain_no_keys(
         == env["MSWEA_API_KEY"]
         == "sandbox-ingress-only-credential"
     )
-    assert env["MODEL_API_KEY"] == env["TREEFLOW_UPSTREAM_KEY"] == site.api_key
+    assert (
+        env["MODEL_API_KEY"] == env["SELF_CONTEXT_UPSTREAM_KEY"] == site.api_key
+    )
     assert site.api_key not in json.dumps(plan)
     assert "sandbox-ingress-only-credential" not in json.dumps(plan)
     if method in {"acm", "spell"}:

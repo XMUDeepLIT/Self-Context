@@ -5,7 +5,7 @@ chat
 completions, keeps an ordinary append-only message list, and parses an ordinary
 `Action:` line -- exactly what a third-party ReAct agent does. The arm is chosen
 only by
-the `+mode` suffix on the model name, so passthrough / flat_xml / treeflow2 runs
+the `+mode` suffix on the model name, so passthrough / flat_xml / flat_xml runs
 are the
 same client code with one string changed. If the proxy is truly transparent,
 this file
@@ -45,8 +45,8 @@ cannot see,
 such as other users' traffic on shared endpoints.
 
 Run (proxy must be up):
-    PYTHONPATH=src python -m treeflow.proxy.react_client \\
-        --proxy http://127.0.0.1:8420/v1 --model deepseek+treeflow2 --limit 4
+    PYTHONPATH=src python -m self_context.engine.proxy.react_client \\
+        --proxy http://127.0.0.1:8420/v1 --model deepseek+flat_xml --limit 4
 """
 
 from __future__ import annotations
@@ -54,6 +54,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import collections
+import io
 import json
 import math
 import os
@@ -62,20 +63,22 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from treeflow.env_bcp import TOOLS_DOC, BCPEnv, load_tasks, prewarm
-from treeflow.parse import parse_bcp_action
+from self_context.engine.env_bcp import TOOLS_DOC, BCPEnv, load_tasks, prewarm
+from self_context.engine.parse import parse_bcp_action
 
-SYSTEM = (
-    "You are a research agent. You answer a question by searching a fixed corpus "
+system_prompt = (
+    "You are a research agent. You answer a "
+    "question by searching a fixed corpus "
     "and reading documents, then submitting a short answer.\n\n"
     + TOOLS_DOC
-    + "\n\nReply in exactly this shape, with the action on its own last line:\n\n"
+    + "\n\nReply in exactly this shape, with the "
+    "action on its own last line:\n\n"
     "Thought: what you make of the record so far and what to try next.\n"
     'Action: search {"query": "...", "k": 10}'
 )
 
 # ACM-style port: the original BCP harness and retrieval stay unchanged.
-SYSTEM += (
+system_prompt += (
     "\n\nContext tools: Action: manage_context {} archives the conversation "
     "since the previous compression and replaces it with a summary. "
     'Action: query_memory {"summary_id": 1, "query": "..."} '
@@ -291,9 +294,17 @@ class Window:
         srtt = "-" if self.srtt is None else f"{self.srtt:.0f}s"
         rw = "-" if self.rwnd == math.inf else f"{self.rwnd:.0f}"
         return (
-            f"cwnd={self.cwnd:.1f} rwnd={rw} duty={self.duty:.2f} ssthresh={ss} "
+            f"cwnd={self.cwnd:.1f} "
+            f"rwnd={rw} "
+            f"duty={self.duty:.2f} "
+            f"ssthresh={ss} "
+            f""
             f"inflight={self.inflight} "
-            f"srtt={srtt} rto={self.rto:.0f}s acks={self.acks} losses={self.losses} "
+            f"srtt={srtt} "
+            f"rto={self.rto:.0f}s "
+            f"acks={self.acks} "
+            f"losses={self.losses} "
+            f""
             f"cuts={self.cuts}"
         )
 
@@ -322,18 +333,18 @@ async def run_one(
     # and a
     # retried attempt after a lost one -- can never share a session.
     """Run one canonical BCP ReAct task with budgeted ACM context operations."""
-    key = f"{model}:{task['task_id']}" + (f":retry{attempt}" if attempt else "")
+    key = f"{model}:{task["task_id"]}" + (f":retry{attempt}" if attempt else "")
     env = BCPEnv(task, max_calls=MAX_TURNS)
     messages = [
-        {"role": "system", "content": TOOLS_SYSTEM if tools else SYSTEM},
-        {"role": "user", "content": f"Question: {task['question']}"},
+        {"role": "system", "content": TOOLS_SYSTEM if tools else system_prompt},
+        {"role": "user", "content": f"Question: {task["question"]}"},
     ]
     archives = []
     sessions, matches, modes = set(), [], set()
     ptok = ctok = 0
     n_text_only = 0  # tools declared but the reply carried none
     async with httpx.AsyncClient(
-        timeout=None, trust_env=False, headers={"X-TreeFlow-Episode": key}
+        timeout=None, trust_env=False, headers={"X-Self-Context-Episode": key}
     ) as client:
         for _ in range(MAX_TURNS):
             body = {
@@ -355,10 +366,27 @@ async def run_one(
                     client.post(f"{proxy}/chat/completions", json=body), rto
                 )
             except TimeoutError:
+                # Keep the native exception translation and
+                # implicit traceback contract.
+                # pylint: disable-next=raise-missing-from
+                # Keep the native exception translation and
+                # implicit traceback contract.
+                # pylint: disable-next=raise-missing-from
                 raise Lost(
-                    f"timeout after {rto:.0f}s", sent, ptok, ctok, len(matches)
+                    f"timeout after {rto:.0f}s",
+                    sent,
+                    ptok,
+                    ctok,
+                    len(matches),
+                    # Keep the native exception
+                    # translation and implicit traceback
+                    # contract.
+                    # pylint: disable-next=raise-missing-from
                 )
             except httpx.TransportError as exc:
+                # Keep the native exception translation and
+                # implicit traceback contract.
+                # pylint: disable-next=raise-missing-from
                 raise Lost(
                     f"transport {type(exc).__name__}",
                     sent,
@@ -409,9 +437,9 @@ async def run_one(
                 clock["model_s"] = (
                     clock.get("model_s", 0.0) + time.monotonic() - sent
                 )
-            sessions.add(r.headers.get("x-treeflow-session"))
-            matches.append(r.headers.get("x-treeflow-match"))
-            modes.add(r.headers.get("x-treeflow-mode"))
+            sessions.add(r.headers.get("x-self-context-session"))
+            matches.append(r.headers.get("x-self-context-match"))
+            modes.add(r.headers.get("x-self-context-mode"))
             data = r.json()
             u = data.get("usage") or {}
             ptok += u.get("prompt_tokens", 0)
@@ -437,7 +465,7 @@ async def run_one(
                 for c in calls:
                     fn = c["function"]
                     obs = await asyncio.to_thread(
-                        env.step, f"{fn['name']} {fn['arguments']}"
+                        env.step, f"{fn["name"]} {fn["arguments"]}"
                     )
                     messages.append(
                         {
@@ -445,14 +473,22 @@ async def run_one(
                             "tool_call_id": c["id"],
                             "content": obs,
                         }
+                        # Load optional native
+                        # dependencies only when this
+                        # runtime path is used.
+                        # pylint: disable-next=import-outside-toplevel
                     )
                     if env.done:
                         break
             else:
+                # Load optional native dependencies only when
+                # this runtime path is used.
+                # pylint: disable-next=import-outside-toplevel
                 import re
 
                 m = re.search(
-                    r"(?im)^\s*Action:\s*(manage_context|query_memory)\s*(\{.*\})\s*$",
+                    r"(?im)^\s*Action:\s*(manage_context|query_memory)"
+                    r"\s*(\{.*\})\s*$",
                     text,
                 )
                 if m:
@@ -470,7 +506,11 @@ async def run_one(
                                 + task["question"]
                                 + "\nConversation to compress:\n"
                                 + transcript
-                                + "\nCompress into a concise working memory: established facts and identifiers, ruled-out hypotheses, remaining questions, and concrete next step. Output <memory>...</memory>."
+                                + "\nCompress into a concise working memory: "
+                                "established facts and identifiers, ruled-out"
+                                " hypotheses, remaining questions, and "
+                                "concrete next step. Output "
+                                "<memory>...</memory>."
                             )
                         else:
                             sid = int(args["summary_id"])
@@ -483,7 +523,10 @@ async def run_one(
                                 )
                                 + "\nRecall request: "
                                 + str(args["query"])
-                                + "\nExtract relevant facts as concise bullets, preserving identifiers."
+                                + (
+                                    "\nExtract relevant facts as concise bulle"
+                                    "ts, preserving identifiers."
+                                )
                             )
                         rr = await asyncio.wait_for(
                             client.post(
@@ -511,6 +554,11 @@ async def run_one(
                             result["choices"][0]["message"].get("content") or ""
                         ).strip()
                         if not result_text:
+                            # Load optional native
+                            # dependencies only
+                            # when this runtime
+                            # path is used.
+                            # pylint: disable-next=import-outside-toplevel
                             raise ValueError("empty memory response")
                         if m.group(1) == "manage_context":
                             # Persist the original BEFORE replacing any history;
@@ -519,6 +567,11 @@ async def run_one(
                                 "ACM_ARCHIVE_DIR", "/tmp/acm-bcp-archives"
                             )
                             os.makedirs(root, exist_ok=True)
+                            # Load optional native
+                            # dependencies only
+                            # when this runtime
+                            # path is used.
+                            # pylint: disable-next=import-outside-toplevel
                             import uuid
 
                             path = os.path.join(
@@ -527,16 +580,41 @@ async def run_one(
                                 + "-"
                                 + uuid.uuid4().hex
                                 + ".json",
+                                # Native
+                                # failure
+                                # boundary
+                                # must
+                                # preserve
+                                # results and
+                                # accounting
+                                # for any
+                                # error.
+                                # pylint: disable-next=broad-exception-caught
                             )
-                            # Commit the archive before replacing working history.
+                            # Commit the archive
+                            # before replacing
+                            # working history.
                             with open(path, "x", encoding="utf-8") as fh:  # noqa: ASYNC230
                                 json.dump(archived, fh, ensure_ascii=False)
                             archives.append(archived)
                             messages = messages[:2]
-                            obs = f"[summary_id: {len(archives)!s}] {result_text!s}"
+                            obs = (
+                                f"[summary_id: "
+                                f"{len(archives)!s}] "
+                                f"{result_text!s}"
+                            )
                         else:
-                            obs = f"[query_memory: summary_id={sid!s}] {result_text!s}"
-                    # Convert memory transport or archive failures to native observations.
+                            obs = (
+                                f"[query_memory: "
+                                f"summary_id={sid!s}] "
+                                f"{result_text!s}"
+                            )
+                    # Convert memory transport or archive
+                    # failures to native observations.
+                    # Native failure boundary must
+                    # preserve results and accounting for
+                    # any error.
+                    # pylint: disable-next=broad-exception-caught
                     except Exception as exc:  # noqa: BLE001
                         obs = (
                             "Memory tool error; no history was discarded: "
@@ -610,20 +688,27 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
         # Written as each episode finishes, so a crash mid-run loses at most the
         # episodes in flight, and a re-run resumes from here.
         if args.out:
-            with open(args.out, "a") as fh:
+            with open(args.out, "a", encoding=io.text_encoding(None)) as fh:
                 fh.write(
                     json.dumps({**r, "model": args.model}, ensure_ascii=False)
                     + "\n"
                 )
         if r.get("error"):
-            print(f"  t{r['task_id']:>4} ERROR {r['error']}", flush=True)
+            print(f"  t{r["task_id"]:>4} ERROR {r["error"]}", flush=True)
         else:
             strong = sum(m == "strong" for m in r["matches"][1:])
             print(
-                f"  t{r['task_id']:>4} turns={r['turns']:2d} tools={r['tool_calls']:2d} "
-                f"sessions={r['n_sessions']} strong={strong}/{max(0, r['turns'] - 1)} "
-                f"try={attempt + 1} pred={str(r['pred_answer'])[:30]!r} "
-                f"gold={r['gold_answer'][:24]!r}",
+                f" "
+                f" "
+                f"t{r["task_id"]:>4} "
+                f"turns={r["turns"]:2d} "
+                f"tools={r["tool_calls"]:2d} "
+                f""
+                f"sessions={r["n_sessions"]} "
+                f"strong={strong}/{max(0, r["turns"] - 1)} "
+                f""
+                f"try={attempt + 1} pred={str(r["pred_answer"])[:30]!r} "
+                f"gold={r["gold_answer"][:24]!r}",
                 flush=True,
             )
 
@@ -647,7 +732,7 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
             waste[t["task_id"], "c"] += lost.ctok
             if retx:
                 # Commit spent usage before admitting a replacement attempt.
-                with open(retx, "a") as fh:  # noqa: ASYNC230
+                with open(retx, "a", encoding=io.text_encoding(None)) as fh:  # noqa: ASYNC230
                     fh.write(
                         json.dumps(
                             {
@@ -664,7 +749,7 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
                         + "\n"
                     )
             print(
-                f"  t{t['task_id']:>4} LOST try={attempt + 1} ({lost.why}) "
+                f"  t{t["task_id"]:>4} LOST try={attempt + 1} ({lost.why}) "
                 f"turn {lost.turns}; {win.status()}",
                 flush=True,
             )
@@ -676,8 +761,16 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
                         **_base(t),
                         "pred_answer": None,
                         "submitted": False,
+                        # Native failure boundary must
+                        # preserve results and
+                        # accounting for any error.
+                        # pylint: disable-next=broad-exception-caught
                         "error": "abnormal",
-                        "error_detail": f"{attempt + 1} lost attempts; last: {lost.why}",
+                        "error_detail": f"{attempt + 1} "
+                        f"lost "
+                        f"attempts; "
+                        f"last: "
+                        f"{lost.why}",
                         "turns": 0,
                         "tool_calls": 0,
                         "prompt_tokens": 0,
@@ -688,6 +781,9 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
                 )
             return
         # Record the failed episode without cancelling other task producers.
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception as exc:  # noqa: BLE001
             r = {
                 **_base(t),
@@ -706,16 +802,29 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
         while True:
             await asyncio.sleep(60)
             print(
-                f"  [{args.model}] done={n_done} queued={len(queue)} {win.status()}",
+                f" "
+                f" "
+                f"[{args.model}] "
+                f"done={n_done} "
+                f"queued={len(queue)} "
+                f"{win.status()}",
                 flush=True,
             )
 
     # Join the router's fair sharing (SYN), heartbeat demand, leave when done
     # (FIN).
-    cid = f"{os.path.basename(os.path.dirname(os.path.abspath(args.out or '.')))}:{arm}:{os.getpid()}"
+    client_root = os.path.basename(
+        os.path.dirname(os.path.abspath(args.out or "."))
+    )
+    cid = f"{client_root}:{arm}:{os.getpid()}"
     ctl = (
         httpx.AsyncClient(timeout=20, trust_env=False) if args.router else None
     )
+
+    # Native failure boundary must preserve results and accounting for any
+    # error.
+
+    # pylint: disable-next=broad-exception-caught
 
     async def heartbeat() -> None:
         demand = (len(queue) + win.inflight) * win.duty
@@ -730,6 +839,9 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
             )
             if r.status_code == 200:
                 win.grant(r.json()["share"])
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception as exc:  # noqa: BLE001 - the router being away is not fatal
             print(
                 f"  [{args.model}] router heartbeat failed: {exc!r}", flush=True
@@ -746,6 +858,9 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
         beat = asyncio.create_task(heartbeats())
     tick = asyncio.create_task(ticker())
     while queue or pending:
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         if not queue:  # wait for a finish (or a retransmit)
             await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
             pending = {p for p in pending if not p.done()}
@@ -761,7 +876,11 @@ async def run_all(tasks: list[dict], args: argparse.Namespace, arm: str) -> int:
         beat.cancel()
         try:
             await ctl.delete(f"{args.router}/router/clients/{cid}")
-        # Router deletion is best-effort; its lease expires after task completion.
+        # Router deletion is best-effort; its lease expires after task
+        # completion.
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception:  # noqa: BLE001, S110
             pass
         await ctl.aclose()
@@ -773,12 +892,13 @@ def main() -> None:
     """Parse launch options and run the congestion-paced BCP harness."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--proxy", default="http://127.0.0.1:8420/v1")
-    ap.add_argument("--model", required=True, help="e.g. deepseek+treeflow2")
+    ap.add_argument("--model", required=True, help="e.g. deepseek+flat_xml")
     ap.add_argument("--limit", type=int, default=4, help="0 = all tasks")
     ap.add_argument(
         "--tasks",
         default="tasks830.jsonl",
-        help="task file under BCP_BUILD; tasks830.jsonl is the full BrowseComp-Plus "
+        help="task file under BCP_BUILD; tasks830.jsonl is"
+        " the full BrowseComp-Plus "
         "set, tasks.jsonl the 200-task subset used during development",
     )
     ap.add_argument("--offset", type=int, default=0)
@@ -786,7 +906,8 @@ def main() -> None:
         "--workers",
         type=int,
         default=0,
-        help="ignored: concurrency is the congestion window (kept for old scripts)",
+        help="ignored: concurrency is the congestion "
+        "window (kept for old scripts)",
     )
     ap.add_argument(
         "--max-window",
@@ -797,7 +918,9 @@ def main() -> None:
     ap.add_argument(
         "--router",
         default="",
-        help="router base URL (e.g. http://127.0.0.1:8700): join its fair sharing "
+        help="router base URL (e.g. "
+        "http://127.0.0.1:8700): join its fair "
+        "sharing "
         "and cap the window by the granted share",
     )
     ap.add_argument(
@@ -817,6 +940,9 @@ def main() -> None:
     args = ap.parse_args()
 
     all_tasks = load_tasks(args.tasks)
+    # Native failure boundary must preserve results and accounting for any
+    # error.
+    # pylint: disable-next=broad-exception-caught
     tasks = (
         all_tasks[args.offset : args.offset + args.limit]
         if args.limit
@@ -830,11 +956,14 @@ def main() -> None:
     # ("abnormal"). Gaps are re-run; the last row per task wins downstream.
     done = set()
     if args.out and os.path.exists(args.out):
-        with open(args.out) as result_file:
+        with open(args.out, encoding=io.text_encoding(None)) as result_file:
             for line in result_file:
                 try:
                     row = json.loads(line)
                 # Skip unreadable resume rows without exposing their contents.
+                # Native failure boundary must preserve
+                # results and accounting for any error.
+                # pylint: disable-next=broad-exception-caught
                 except Exception:  # noqa: BLE001, S112
                     continue
                 if row.get("arm") != arm:

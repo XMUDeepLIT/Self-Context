@@ -4,8 +4,8 @@ import asyncio
 import os
 import sys
 
+from self_context.engine.proxy.session import SessionStore
 from self_context.providers.checkpoint import SessionCheckpoint
-from treeflow.proxy.session import SessionStore
 
 
 async def update_snapshot(path: str, session_id: str) -> None:

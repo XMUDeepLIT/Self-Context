@@ -5,10 +5,15 @@ from dataclasses import replace
 
 import pytest
 
-from treeflow.graph import Graph
-from treeflow.proxy import native, pipeline
-from treeflow.proxy.session import Session
-from treeflow.proxy.settings import (
+from self_context.engine.graph import Graph
+from self_context.engine.proxy import (
+    delivery,
+    native,
+    native_limits,
+    native_ops,
+)
+from self_context.engine.proxy.session import Session
+from self_context.engine.proxy.settings import (
     ContextProfile,
     ContextSettings,
     DeliverySettings,
@@ -51,35 +56,37 @@ def test_release_profiles(profile, graph_enabled, folding_enabled):
 
 
 @pytest.mark.parametrize(
-    "environment,field",
+    "key,field",
     [
-        ({"TREEFLOW_V105": "1"}, "self_context_checkpoints"),
-        ({"TREEFLOW_V105": "1"}, "block_self_context_repeats"),
-        ({"TREEFLOW_V106": "1"}, "redirect_stalled_actions"),
-        ({"TREEFLOW_V106": "1"}, "concise_nodes"),
-        ({"TREEFLOW_V106": "1"}, "retain_disproved_nodes"),
-        ({"TREEFLOW_V107": "1"}, "concise_nodes"),
-        ({"TREEFLOW_V107_NODEL": "1"}, "retain_disproved_nodes"),
-        ({"TREEFLOW_V107_FREE": "1"}, "free_checkpoint_review"),
-        ({"TREEFLOW_V106C": "1"}, "verify_terminal_actions"),
+        ("SELF_CONTEXT_CHECKPOINTS", "self_context_checkpoints"),
+        ("SELF_CONTEXT_BLOCK_REPEATS", "block_self_context_repeats"),
+        ("SELF_CONTEXT_REDIRECT_STALLED", "redirect_stalled_actions"),
+        ("SELF_CONTEXT_CONCISE_NODES", "concise_nodes"),
+        ("SELF_CONTEXT_RETAIN_DISPROVED_NODES", "retain_disproved_nodes"),
+        ("SELF_CONTEXT_FREE_REVIEW", "free_checkpoint_review"),
+        ("SELF_CONTEXT_VERIFY_TERMINAL", "verify_terminal_actions"),
     ],
 )
-def test_legacy_protocol_options_remain_functional(environment, field):
-    settings = ContextSettings.from_environment(environment)
-    assert getattr(settings, field)
-    assert (
-        ContextSettings.from_environment(settings.to_environment()) == settings
-    )
+def test_semantic_protocol_options_roundtrip_explicit_false(key, field):
+    for value in ("0", "1"):
+        settings = ContextSettings.from_environment(
+            {"SELF_CONTEXT_PROFILE": "self_context", key: value}
+        )
+        assert getattr(settings, field) == (value == "1")
+        assert (
+            ContextSettings.from_environment(settings.to_environment())
+            == settings
+        )
 
 
 def test_environment_conversion_is_explicit_and_does_not_mutate(monkeypatch):
-    environment = {"TREEFLOW_SELF": "1", "TREEFLOW_OUT_BUDGET": "900"}
+    environment = {"SELF_CONTEXT_SELF": "1", "SELF_CONTEXT_OUT_BUDGET": "900"}
     before = environment.copy()
     settings = ContextSettings.from_environment(environment)
     assert environment == before
     with use_settings(settings):
-        monkeypatch.setenv("TREEFLOW_SELF", "0")
-        monkeypatch.setenv("TREEFLOW_OUT_BUDGET", "1")
+        monkeypatch.setenv("SELF_CONTEXT_SELF", "0")
+        monkeypatch.setenv("SELF_CONTEXT_OUT_BUDGET", "1")
         assert native.self_mode()
         assert native.out_budget() == 900
 
@@ -128,7 +135,7 @@ def test_guidance_and_removal_policies_are_semantic():
     )
     operation = {"op": "remove", "id": "h1"}
     with use_settings(settings):
-        assert native.protocol_text() == native.V103_PROTOCOL
+        assert native.protocol_text() == native.OPTIONAL_FACTS_PROTOCOL
         assert native.no_delete([operation]) == [
             {"op": "edit", "id": "h1", "status": "dead"}
         ]
@@ -144,13 +151,13 @@ def test_guidance_and_removal_policies_are_semantic():
     ],
 )
 def test_native_operation_gates(profile, expected_graph, expected_folded):
-    session = Session("policy-test", "treeflow3", Graph(), 0.0, 0.0)
+    session = Session("policy-test", "self_context", Graph(), 0.0, 0.0)
     operations = native.parse_graph_ops(
         '<graph><node op="add" id="f1" type="finding">evidence</node>'
         '<node op="fold" turns="3">result note</node></graph>'
     )
     with use_settings(ContextSettings.for_profile(profile)):
-        graph_operations = pipeline._take_folds(session, operations)
+        graph_operations = native_ops._take_folds(session, operations)
     assert bool(graph_operations) == expected_graph
     assert session.folded == expected_folded
     if expected_folded:
@@ -173,28 +180,28 @@ def test_fold_only_native_context_has_no_graph_state():
 
 
 def test_token_and_window_options_are_scoped(monkeypatch):
-    monkeypatch.setattr(pipeline, "_WINDOW", 111)
+    monkeypatch.setattr(native_limits, "_WINDOW", 111)
     settings = ContextSettings(
         runtime=RuntimeSettings(model_window=4096, output_token_budget=2048),
         delivery=DeliverySettings(enabled=False, retries=3),
     )
     with use_settings(settings):
-        assert pipeline._model_window() == 4096
+        assert native_limits._model_window() == 4096
         assert native.out_budget() == 2048
-        assert not pipeline._guard_on()
-        assert pipeline._guard_tries() == 3
+        assert not delivery._guard_on()
+        assert delivery._guard_tries() == 3
     with use_settings(ContextSettings()):
-        assert pipeline._model_window() == 111
+        assert native_limits._model_window() == 111
 
 
 def test_bad_profile_and_invalid_runtime_integer_are_rejected():
     with pytest.raises(ValueError):
         ContextSettings.from_environment({"SELF_CONTEXT_PROFILE": "unknown"})
     with pytest.raises(ValueError):
-        ContextSettings.from_environment({"TREEFLOW_WINDOW": "many"})
+        ContextSettings.from_environment({"SELF_CONTEXT_WINDOW": "many"})
     assert (
         ContextSettings.from_environment(
-            {"TREEFLOW_OUT_BUDGET": "unspecified"}
+            {"SELF_CONTEXT_OUT_BUDGET": "unspecified"}
         ).runtime.output_token_budget
         == 0
     )
@@ -203,53 +210,53 @@ def test_bad_profile_and_invalid_runtime_integer_are_rejected():
 @pytest.mark.parametrize(
     "environment,path,expected",
     [
-        ({"TREEFLOW_DELIVERY_GUARD": "0"}, "delivery.enabled", False),
-        ({"TREEFLOW_DELIVERY_RETRIES": "4"}, "delivery.retries", 4),
+        ({"SELF_CONTEXT_DELIVERY_GUARD": "0"}, "delivery.enabled", False),
+        ({"SELF_CONTEXT_DELIVERY_RETRIES": "4"}, "delivery.retries", 4),
         (
-            {"TREEFLOW_UPSTREAM_MAX": "8192"},
+            {"SELF_CONTEXT_UPSTREAM_MAX": "8192"},
             "delivery.upstream_max_tokens",
             8192,
         ),
         (
-            {"TREEFLOW_NO_ACTION_MAX_CHARS": "180"},
+            {"SELF_CONTEXT_NO_ACTION_MAX_CHARS": "180"},
             "delivery.no_action_max_chars",
             180,
         ),
         (
-            {"TREEFLOW_TOKENIZER": "/tokenizer"},
+            {"SELF_CONTEXT_TOKENIZER": "/tokenizer"},
             "delivery.tokenizer_path",
             "/tokenizer",
         ),
         (
-            {"TREEFLOW_REQUIRE_TOOL_CALL": "1"},
+            {"SELF_CONTEXT_REQUIRE_TOOL_CALL": "1"},
             "delivery.require_tool_call",
             True,
         ),
-        ({"TREEFLOW_WINDOW": "32768"}, "runtime.model_window", 32768),
+        ({"SELF_CONTEXT_WINDOW": "32768"}, "runtime.model_window", 32768),
         (
-            {"TREEFLOW_OUT_BUDGET": "12000"},
+            {"SELF_CONTEXT_OUT_BUDGET": "12000"},
             "runtime.output_token_budget",
             12000,
         ),
         (
-            {"TREEFLOW_UPSTREAM_URL": "https://actor/v1"},
+            {"SELF_CONTEXT_UPSTREAM_URL": "https://actor/v1"},
             "runtime.upstream_url",
             "https://actor/v1",
         ),
         (
-            {"TREEFLOW_UPSTREAM_PRIORITY": "low"},
+            {"SELF_CONTEXT_UPSTREAM_PRIORITY": "low"},
             "runtime.upstream_priority",
             "low",
         ),
-        ({"TREEFLOW_UPSTREAM_RETRIES": "9"}, "runtime.upstream_retries", 9),
+        ({"SELF_CONTEXT_UPSTREAM_RETRIES": "9"}, "runtime.upstream_retries", 9),
         (
-            {"TREEFLOW_TRACE_FULL": "/trace.gz"},
+            {"SELF_CONTEXT_TRACE_FULL": "/trace.gz"},
             "runtime.full_trace_path",
             "/trace.gz",
         ),
         ({"SLA_BASELINE_DIR": "/sla"}, "runtime.baseline_directory", "/sla"),
         (
-            {"TREEFLOW_FORMAT_PATTERNS": "first||||second"},
+            {"SELF_CONTEXT_FORMAT_PATTERNS": "first||||second"},
             "runtime.format_patterns",
             ("first", "second"),
         ),
@@ -260,12 +267,12 @@ def test_bad_profile_and_invalid_runtime_integer_are_rejected():
         ({"REACT_RTO_MAX": "2400"}, "react.maximum_timeout", 2400.0),
         ({"REACT_MAX_ATTEMPTS": "2"}, "react.max_attempts", 2),
         ({"REACT_INITIAL_WINDOW": "5"}, "react.initial_concurrency", 5.0),
-        ({"TREEFLOW_LEADS": "1"}, "follow_source_leads", True),
-        ({"TREEFLOW_FOLD_NOTE": "1"}, "folded_result_notes", True),
-        ({"TREEFLOW_NO_FINISH_HINT": "1"}, "omit_finish_hint", True),
-        ({"TREEFLOW_SHED_WARN": "1"}, "warn_before_shedding", True),
-        ({"TREEFLOW_OUT_FACT": "1"}, "report_output_usage", True),
-        ({"TREEFLOW_REPEAT_EARLIER": "1"}, "repeat_earlier_actions", True),
+        ({"SELF_CONTEXT_LEADS": "1"}, "follow_source_leads", True),
+        ({"SELF_CONTEXT_FOLD_NOTE": "1"}, "folded_result_notes", True),
+        ({"SELF_CONTEXT_NO_FINISH_HINT": "1"}, "omit_finish_hint", True),
+        ({"SELF_CONTEXT_SHED_WARN": "1"}, "warn_before_shedding", True),
+        ({"SELF_CONTEXT_OUT_FACT": "1"}, "report_output_usage", True),
+        ({"SELF_CONTEXT_REPEAT_EARLIER": "1"}, "repeat_earlier_actions", True),
     ],
 )
 def test_all_runtime_fields_convert_and_roundtrip(environment, path, expected):
@@ -282,11 +289,11 @@ def test_all_runtime_fields_convert_and_roundtrip(environment, path, expected):
 @pytest.mark.parametrize(
     "key",
     [
-        "TREEFLOW_WINDOW",
-        "TREEFLOW_DELIVERY_RETRIES",
-        "TREEFLOW_UPSTREAM_MAX",
-        "TREEFLOW_NO_ACTION_MAX_CHARS",
-        "TREEFLOW_UPSTREAM_RETRIES",
+        "SELF_CONTEXT_WINDOW",
+        "SELF_CONTEXT_DELIVERY_RETRIES",
+        "SELF_CONTEXT_UPSTREAM_MAX",
+        "SELF_CONTEXT_NO_ACTION_MAX_CHARS",
+        "SELF_CONTEXT_UPSTREAM_RETRIES",
         "REACT_OUT_BUDGET",
         "REACT_MAX_ATTEMPTS",
         "REACT_RTO_INIT",
@@ -300,20 +307,19 @@ def test_invalid_runtime_numbers_report_configuration_error(key):
         ContextSettings.from_environment({key: "not-a-number"})
 
 
-def test_legacy_flags_preserve_exact_boolean_and_terminal_name_rules():
+def test_semantic_flags_preserve_exact_boolean_and_terminal_name_rules():
     settings = ContextSettings.from_environment(
         {
-            "TREEFLOW_SELF": "true",
-            "TREEFLOW_V103": "1",
-            "TREEFLOW_V104": "1",
-            "TREEFLOW_TERMINAL_ACTIONS": " Finish , ,SUBMIT, finish ",
+            "SELF_CONTEXT_SELF": "true",
+            "SELF_CONTEXT_NODE_GUIDANCE": "optional_facts",
+            "SELF_CONTEXT_TERMINAL_ACTIONS": " Finish , ,SUBMIT, finish ",
         }
     )
     assert not settings.self_managed_context
     assert settings.node_guidance == NodeGuidance.OPTIONAL_FACTS
     assert settings.terminal_actions == frozenset({"finish", "submit"})
     with use_settings(settings):
-        assert native.protocol_text() == native.V103_PROTOCOL
+        assert native.protocol_text() == native.OPTIONAL_FACTS_PROTOCOL
 
 
 def test_semantic_options_roundtrip_independently_of_legacy_grouping():
@@ -348,10 +354,10 @@ def test_profile_names_have_readable_boundary_aliases(name, profile):
 @pytest.mark.parametrize(
     "key",
     [
-        "TREEFLOW_DELIVERY_RETRIES",
-        "TREEFLOW_UPSTREAM_MAX",
-        "TREEFLOW_NO_ACTION_MAX_CHARS",
-        "TREEFLOW_UPSTREAM_RETRIES",
+        "SELF_CONTEXT_DELIVERY_RETRIES",
+        "SELF_CONTEXT_UPSTREAM_MAX",
+        "SELF_CONTEXT_NO_ACTION_MAX_CHARS",
+        "SELF_CONTEXT_UPSTREAM_RETRIES",
         "REACT_MAX_ATTEMPTS",
         "REACT_RTO_INIT",
         "REACT_RTO_MIN",
@@ -367,8 +373,8 @@ def test_empty_required_numeric_options_remain_invalid(key):
 def test_empty_optional_budgets_remain_disabled():
     settings = ContextSettings.from_environment(
         {
-            "TREEFLOW_WINDOW": "",
-            "TREEFLOW_OUT_BUDGET": "",
+            "SELF_CONTEXT_WINDOW": "",
+            "SELF_CONTEXT_OUT_BUDGET": "",
             "REACT_OUT_BUDGET": "",
         }
     )
@@ -380,9 +386,9 @@ def test_empty_optional_budgets_remain_disabled():
 def test_legacy_numeric_values_are_not_silently_clamped():
     settings = ContextSettings.from_environment(
         {
-            "TREEFLOW_DELIVERY_RETRIES": "-1",
-            "TREEFLOW_WINDOW": "-4",
-            "TREEFLOW_OUT_BUDGET": "-2",
+            "SELF_CONTEXT_DELIVERY_RETRIES": "-1",
+            "SELF_CONTEXT_WINDOW": "-4",
+            "SELF_CONTEXT_OUT_BUDGET": "-2",
             "REACT_OUT_BUDGET": "-3",
         }
     )
@@ -402,10 +408,10 @@ def test_injected_tokenizer_counts_and_caps_without_a_model(monkeypatch):
         def decode(self, tokens):
             return "".join(tokens)
 
-    monkeypatch.setattr(pipeline, "_TOK", [CharacterTokenizer()])
+    monkeypatch.setattr(delivery, "_TOK", [CharacterTokenizer()])
     with use_settings(ContextSettings()):
-        assert pipeline._deliverable_tokens("abcd", None) == 4
-        assert pipeline.cap_delivery("abcd", None, 2) == ("ab", [], True)
+        assert delivery._deliverable_tokens("abcd", None) == 4
+        assert delivery.cap_delivery("abcd", None, 2) == ("ab", [], True)
 
 
 def test_tokenizer_cache_is_keyed_by_request_configuration(monkeypatch):
@@ -418,10 +424,10 @@ def test_tokenizer_cache_is_keyed_by_request_configuration(monkeypatch):
             assert not add_special_tokens
             return [0] * self.count
 
-    monkeypatch.setattr(pipeline, "_TOK", [None])
-    monkeypatch.setattr(pipeline, "_TOK_STARTED", True)
+    monkeypatch.setattr(delivery, "_TOK", [None])
+    monkeypatch.setattr(delivery, "_TOK_STARTED", True)
     monkeypatch.setattr(
-        pipeline,
+        delivery,
         "_TOKENIZERS",
         {
             "first": FixedTokenizer(3),
@@ -431,16 +437,16 @@ def test_tokenizer_cache_is_keyed_by_request_configuration(monkeypatch):
     first = ContextSettings(delivery=DeliverySettings(tokenizer_path="first"))
     second = ContextSettings(delivery=DeliverySettings(tokenizer_path="second"))
     with use_settings(first):
-        assert pipeline._deliverable_tokens("same text", None) == 3
+        assert delivery._deliverable_tokens("same text", None) == 3
         with use_settings(second):
-            assert pipeline._deliverable_tokens("same text", None) == 7
-        assert pipeline._deliverable_tokens("same text", None) == 3
+            assert delivery._deliverable_tokens("same text", None) == 7
+        assert delivery._deliverable_tokens("same text", None) == 3
 
 
 def test_example_filter_uses_evaluated_templates_and_profile_local_cache(
     monkeypatch,
 ):
-    monkeypatch.setattr(pipeline, "_EXAMPLE_SIGS", {})
+    monkeypatch.setattr(native_ops, "_EXAMPLE_SIGS", {})
     fold_example = native.parse_graph_ops(
         '<graph><node op="fold" turns="3,5">one-line note about these results'
         "</node></graph>"
@@ -449,9 +455,13 @@ def test_example_filter_uses_evaluated_templates_and_profile_local_cache(
         "<graph>" + native.FOLD_NOTE_RULE + "</graph>"
     )[0]
     with use_settings(ContextSettings.for_profile(ContextProfile.SELF_CONTEXT)):
-        assert pipeline._op_sig(note_example) in pipeline._example_sigs()
-        assert pipeline._op_sig(fold_example) not in pipeline._example_sigs()
+        assert native_ops._op_sig(note_example) in native_ops._example_sigs()
+        assert (
+            native_ops._op_sig(fold_example) not in native_ops._example_sigs()
+        )
     with use_settings(ContextSettings.for_profile(ContextProfile.FOLD_ONLY)):
-        assert pipeline._op_sig(fold_example) in pipeline._example_sigs()
+        assert native_ops._op_sig(fold_example) in native_ops._example_sigs()
     with use_settings(ContextSettings.for_profile(ContextProfile.SELF_CONTEXT)):
-        assert pipeline._op_sig(fold_example) not in pipeline._example_sigs()
+        assert (
+            native_ops._op_sig(fold_example) not in native_ops._example_sigs()
+        )

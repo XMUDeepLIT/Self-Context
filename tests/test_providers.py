@@ -6,17 +6,17 @@ import json
 import httpx
 import pytest
 
+from self_context.engine.proxy.upstream import Upstream
 from self_context.gateway import GatewayConfig, create_app
 from self_context.providers import AnthropicBackend, OpenAIBackend, WireTrace
 from self_context.providers.transport import HTTPTransport
 from tests.protocol_builders import anthropic_reply, openai_reply, request_body
-from treeflow.proxy.upstream import Upstream
 
 
 def test_openai_delegates_original_methods_and_raw_preservation(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_RETRIES", "0")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_RETRIES", "0")
     seen = []
 
     def serve(request):
@@ -60,7 +60,7 @@ def test_openai_delegates_original_methods_and_raw_preservation(
 def test_retry_attempts_and_failures_fully_wire_recorded(
     provider, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_RETRIES", "1")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_RETRIES", "1")
     attempts = []
 
     async def no_sleep(*args):
@@ -252,7 +252,7 @@ def test_native_thinking_cache_error_result_and_sse_signature_preserved(
 def test_provider_error_status_safe_and_not_algorithm_retried(
     provider, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_RETRIES", "0")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_RETRIES", "0")
     calls = []
 
     def serve(request):
@@ -295,11 +295,11 @@ def test_provider_error_status_safe_and_not_algorithm_retried(
     )
 
 
-@pytest.mark.parametrize("mode", ["passthrough", "treeflow2"])
+@pytest.mark.parametrize("mode", ["passthrough", "flat_xml"])
 def test_anthropic_configured_limit_and_no_silent_vendor_extra(
     mode, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_RETRIES", "0")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_RETRIES", "0")
     calls = []
 
     def serve(request):

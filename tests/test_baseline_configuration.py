@@ -24,21 +24,42 @@ def load_module(name: str, path: Path, monkeypatch):
     return module
 
 
+def folding_driver_definitions(monkeypatch):
+    """Execute real driver definitions without importing the GPU-only runtime."""
+    import ast
+    from collections.abc import Mapping
+    from dataclasses import dataclass
+
+    path = ROOT / "baselines/folding/run_bcp.py"
+    tree = ast.parse(path.read_text())
+    names = {
+        "PodSettings",
+        "BudgetExhausted",
+        "admitted_run_action",
+        "main_async",
+        "main",
+    }
+    tree.body = [
+        node for node in tree.body if getattr(node, "name", None) in names
+    ]
+    module = types.ModuleType("folding_driver_definitions")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    module.__dict__.update(
+        Mapping=Mapping,
+        dataclass=dataclass,
+        asyncio=asyncio,
+        argparse=types.SimpleNamespace(Namespace=object),
+        __file__=str(path),
+    )
+    # Execute only the repository-owned AST after its heavy imports are replaced.
+    exec(compile(tree, str(path), "exec"), module.__dict__)  # noqa: S102
+    return module
+
+
 @pytest.fixture
 def pod_settings(monkeypatch):
     """Import deployment settings without loading the FoldAgent runtime."""
-    runner = types.ModuleType("run_bcp_v6")
-    runner.base = types.SimpleNamespace(AuditedAPI=object)
-    monkeypatch.setitem(sys.modules, "run_bcp_v6", runner)
-    lease = types.ModuleType("physical_tool_lease")
-    lease.PhysicalToolPool = object
-    monkeypatch.setitem(sys.modules, "physical_tool_lease", lease)
-    module = load_module(
-        "folding_pod_configuration",
-        ROOT / "baselines/folding/run_bcp_v7_pod.py",
-        monkeypatch,
-    )
-    return module.PodSettings
+    return folding_driver_definitions(monkeypatch).PodSettings
 
 
 def test_pod_settings_use_supplied_environment_without_mutation(pod_settings):
@@ -139,6 +160,247 @@ def test_physical_tool_permit_survives_waiter_cancellation(monkeypatch):
         assert kinds.index("actual_finished") < kinds.index("released")
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    "external,over_budget", [(True, False), (False, False), (True, True)]
+)
+def test_folding_admits_before_native_action_timer(
+    monkeypatch, external, over_budget
+):
+    """Only executable corpus calls acquire a lease, before native timing starts."""
+    import time
+    from contextlib import asynccontextmanager
+
+    module = folding_driver_definitions(monkeypatch)
+    events = []
+
+    @asynccontextmanager
+    async def action(**kwargs):
+        events.append("admit")
+        assert kwargs["metadata"]["task_id"] == "task"
+        yield
+        events.append("release")
+
+    async def native(env, response):
+        events.append("native_timer")
+        return {"observation": "unchanged"}
+
+    module._POOL = types.SimpleNamespace(action=action)
+    module._NATIVE_ACTION = native
+    module.time = time
+    module.env_bcp = types.SimpleNamespace(MAX_TOOL_CALLS=30)
+    module.extract_fn_call = lambda response: [
+        {"function": "search" if external else "finish"}
+    ]
+    env = types.SimpleNamespace(
+        external_calls=30 if over_budget else 0,
+        physical_deadline=time.monotonic() + 5400,
+        instance_info={"instance_id": "task"},
+    )
+    assert asyncio.run(module.admitted_run_action(env, "response")) == {
+        "observation": "unchanged"
+    }
+    assert events == (
+        ["admit", "native_timer", "release"]
+        if external and not over_budget
+        else ["native_timer"]
+    )
+
+
+def test_folding_session_deadline_includes_admission(monkeypatch):
+    """An expired session never reaches native action execution."""
+    module = folding_driver_definitions(monkeypatch)
+    module.extract_fn_call = lambda response: [{"function": "open_page"}]
+    module.env_bcp = types.SimpleNamespace(MAX_TOOL_CALLS=30)
+    module.time = types.SimpleNamespace(monotonic=lambda: 5401)
+    env = types.SimpleNamespace(external_calls=0, physical_deadline=5400)
+    with pytest.raises(module.BudgetExhausted, match="before tool admission"):
+        asyncio.run(module.admitted_run_action(env, "response"))
+
+
+def test_folding_thread_entrypoint_binds_and_records_sources(
+    monkeypatch, tmp_path
+):
+    """The public entrypoint binds tokenizers before starting the Pod driver."""
+    import hashlib
+    import json
+
+    module = folding_driver_definitions(monkeypatch)
+    events = []
+    output = tmp_path / "actor"
+    module.Path = Path
+    module.hashlib = hashlib
+    module.json = json
+    module.env_bcp = object()
+    module.parse_args = lambda: types.SimpleNamespace(out=output)
+    module.install = lambda env: events.append(("install", env))
+
+    async def driver(args):
+        events.append(("driver", args.out))
+        receipt = json.loads(
+            output.with_name("actor.thread_transport.json").read_text()
+        )
+        assert receipt["source_hashes"] == {
+            str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in (
+                Path(module.__file__),
+                Path(module.__file__).with_name("canonical_thread_tools.py"),
+            )
+        }
+
+    module.main_async = driver
+    asyncio.run(module.main())
+    assert events == [("install", module.env_bcp), ("driver", output)]
+    with pytest.raises(FileExistsError):
+        asyncio.run(module.main())
+
+
+@pytest.mark.parametrize("observer_error", [False, True])
+def test_folding_driver_uses_validated_capacity_and_receipts(
+    monkeypatch, tmp_path, observer_error
+):
+    """Configured physical capacity reaches the pool without changing budgets."""
+    import hashlib
+    import json
+    import time
+
+    module = folding_driver_definitions(monkeypatch)
+    for relative in (
+        "upstream/agents/fold_agent.py",
+        "upstream/agents/utils.py",
+        "upstream/envs/local_search.py",
+        "src/self_context/engine/env_bcp.py",
+    ):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("source")
+    module.__dict__.update(
+        Path=Path,
+        hashlib=hashlib,
+        json=json,
+        time=time,
+        ROOT=tmp_path,
+        UPSTREAM=tmp_path / "upstream",
+        os=types.SimpleNamespace(
+            environ={
+                "FOLD_ENDPOINT": "https://pod.test/v1",
+                "FOLD_CPU_REQUEST": "8",
+                "FOLD_TOOL_WORKERS": "3",
+                "HOSTNAME": "cpu-pod",
+            }
+        ),
+        PodAPI=types.SimpleNamespace(),
+        fold_agent=types.SimpleNamespace(),
+    )
+    args = types.SimpleNamespace(
+        out=tmp_path / "actor",
+        resume_root=None,
+        replay_only=False,
+        workers=7,
+        ids="",
+        limit=7,
+    )
+    lifecycle = []
+
+    class Pool:
+
+        def __init__(self, capacity, observer):
+            assert capacity == 3
+            self.capacity = capacity
+            self.observer_errors = ["failed audit"] if observer_error else []
+            self.observer = observer
+
+        async def __aenter__(self):
+            lifecycle.append("enter")
+            return self
+
+        async def __aexit__(self, *exc):
+            lifecycle.append("drain")
+
+    async def tasks(received):
+        assert received is args
+        assert module._POOL.capacity == 3
+        assert module.fold_agent.run_action is module.admitted_run_action
+        assert module.PodAPI.endpoint == "https://pod.test/v1"
+        lifecycle.append("tasks")
+
+    module.PhysicalToolPool = Pool
+    module.run_tasks = tasks
+    module.append_json = lambda *args: None
+    if observer_error:
+        with pytest.raises(RuntimeError, match="audit observer failed"):
+            asyncio.run(module.main_async(args))
+    else:
+        asyncio.run(module.main_async(args))
+        assert module._POOL is None
+    assert lifecycle == ["enter", "tasks", "drain"]
+    pod = json.loads((tmp_path / "actor.pod_transport.json").read_text())
+    transport = json.loads((tmp_path / "actor.transport.json").read_text())
+    assert (
+        pod["physical_workers"],
+        pod["cpu_request"],
+        pod["agent_producers"],
+    ) == (3, "8", 7)
+    assert (
+        pod["model_call_limit"],
+        pod["tool_call_limit"],
+        pod["session_timeout"],
+        pod["action_timeout"],
+    ) == (36, 30, 5400, 120)
+    assert transport["physical_workers"] == 3
+    assert transport["admission_inside_session_horizon"]
+    assert transport["timed_out_thread_permit_held_until_real_completion"]
+    assert str(Path(module.__file__).resolve()) in transport["source_hashes"]
+
+
+def test_folding_tokenizers_are_thread_local_exact_clones(monkeypatch):
+    """Each worker owns a clone while encode/decode retain exact options."""
+    module = load_module(
+        "folding_thread_tools_test",
+        ROOT / "baselines/folding/canonical_thread_tools.py",
+        monkeypatch,
+    )
+
+    class Tokenizer:
+
+        def __init__(self):
+            self.threads = set()
+
+        def encode(self, text, **kwargs):
+            assert kwargs == {"add_special_tokens": False}
+            self.threads.add(threading.get_ident())
+            assert len(self.threads) == 1
+            return [ord(c) for c in text]
+
+        def decode(self, ids):
+            self.threads.add(threading.get_ident())
+            assert len(self.threads) == 1
+            return "".join(chr(i) for i in ids)
+
+    template = Tokenizer()
+    common = types.ModuleType("common")
+    common.tokenizer = lambda: template
+    monkeypatch.setitem(sys.modules, "common", common)
+    warmed = []
+    env = types.SimpleNamespace(prewarm=lambda: warmed.append(True))
+    module.install(env)
+    from concurrent.futures import ThreadPoolExecutor
+
+    barrier = threading.Barrier(2)
+
+    def work():
+        barrier.wait(timeout=5)
+        ids = env._encode(template, "exact text")
+        return env._decode(template, ids), module._local.tokenizer
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(work) for _ in range(2)]
+        results = [future.result(timeout=5) for future in futures]
+    assert warmed == [True]
+    assert [text for text, _ in results] == ["exact text", "exact text"]
+    assert results[0][1] is not results[1][1]
+    assert not template.threads
 
 
 @pytest.fixture

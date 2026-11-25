@@ -27,8 +27,12 @@ class TestPackaging:
     def test_explicit_asset_catalog(self):
         files = set(self.catalog.asset_files())
         for name in (
+            "quick_start.py",
+            "assets/overview.svg",
+            "src/self_context/demo.py",
+            "src/self_context/doctor.py",
             "src/self_context/config.py",
-            "src/treeflow/graph.py",
+            "src/self_context/engine/graph.py",
             "configs/models.json",
             "configs/native/mini_swe.yaml",
             "harnesses/native/launch.py",
@@ -43,12 +47,19 @@ class TestPackaging:
             "tools/verify_spell_retention_jvm.py",
             "harnesses/native/spell_io/launch.sh",
             "harnesses/native/spell_io/retention.clj",
-            "src/treeflow/proxy/settings.py",
+            "src/self_context/engine/proxy/settings.py",
             "baselines/spell/upstream/data/pricing.edn",
             "baselines/spell/upstream/resources/skills/.spell-skills-root",
         ):
             assert name in files
         assert len(files) == len(list(self.catalog.asset_files()))
+        assert not any(name.startswith("ablations/") for name in files)
+        packages = {
+            path.name
+            for path in (ROOT / "src").iterdir()
+            if path.is_dir() and (path / "__init__.py").is_file()
+        }
+        assert packages == {"self_context", "baselines", "harnesses"}
         assert not any(
             name.startswith(("logs/", "data/", "models/", "outputs/", "tests/"))
             or "__pycache__" in name

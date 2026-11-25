@@ -45,7 +45,7 @@ def spell_launcher(request, monkeypatch, tmp_path):
     """Import each public entry point with explicit run-owned paths."""
     settings = {
         "SELF_CONTEXT_SPELL_BASELINE": str(tmp_path / "spell"),
-        "SELF_CONTEXT_TREE_FLOW": str(tmp_path / "tree"),
+        "SELF_CONTEXT_ENGINE": str(tmp_path / "tree"),
         "SELF_CONTEXT_TASKS830_JSONL": str(tmp_path / "tasks.jsonl"),
         "SELF_CONTEXT_PYTHON": sys.executable,
         "SELF_CONTEXT_SPELL_JOBS": str(tmp_path / "q36-jobs"),
@@ -58,7 +58,7 @@ def spell_launcher(request, monkeypatch, tmp_path):
     runtime = module.runtime
     for key, env in (
         ("SB", "SELF_CONTEXT_SPELL_BASELINE"),
-        ("TF", "SELF_CONTEXT_TREE_FLOW"),
+        ("ENGINE_ROOT", "SELF_CONTEXT_ENGINE"),
         ("TASKS", "SELF_CONTEXT_TASKS830_JSONL"),
         ("PY", "SELF_CONTEXT_PYTHON"),
     ):

@@ -5,8 +5,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any
 
-from treeflow.proxy.ptypes import UpstreamReply
-from treeflow.proxy.upstream import UpstreamError
+from self_context.engine.proxy.ptypes import UpstreamReply
+from self_context.engine.proxy.upstream import UpstreamError
 
 
 class ProviderError(UpstreamError):

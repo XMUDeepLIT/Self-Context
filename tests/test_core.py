@@ -7,18 +7,22 @@ from pathlib import Path
 
 import pytest
 
+from self_context.engine.proxy import delivery, sla_turn
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
-from treeflow.graph import Graph
-from treeflow.parse import parse_commit, parse_operations
-from treeflow.serialize import serialize_graph2
+from self_context.engine.graph import Graph
+from self_context.engine.parse import parse_commit, parse_operations
+from self_context.engine.serialize import serialize_graph2
 
 
 def test_import_is_vendored():
-    import treeflow.graph
+    import self_context.engine.graph
 
-    assert Path(treeflow.graph.__file__).resolve().is_relative_to(SRC)
+    assert (
+        Path(self_context.engine.graph.__file__).resolve().is_relative_to(SRC)
+    )
 
 
 def test_graph_operations_preserve_versions_and_shared_parents():
@@ -75,7 +79,7 @@ def test_partial_application_reports_invalid_operation():
 @pytest.fixture
 def bcp_environment(monkeypatch):
     """Reset lazy retrieval caches without loading benchmark assets."""
-    from treeflow import env_bcp
+    from self_context.engine import env_bcp
 
     for name in ("BCP_ROOT", "BCP_SRC", "BCP_BUILD", "DENSE_SHARDS"):
         monkeypatch.setattr(env_bcp, name, "")
@@ -165,29 +169,30 @@ def test_bcp_bundled_source_and_dense_configuration(
     shards = tmp_path / "dense"
     shards.mkdir()
     monkeypatch.setenv("DENSE_INDEX_ROOT", str(shards))
-    with pytest.raises(FileNotFoundError, match=str(shards)):
+    with pytest.raises(
+        FileNotFoundError, match=__import__("re").escape(str(shards))
+    ):
         env._dense_index()
 
 
 def test_proxy_tokenizer_and_sla_resources_are_portable(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from self_context.resources import resource_root
-    from treeflow.proxy import pipeline
-    from treeflow.proxy.settings import (
+    from self_context.engine.proxy.settings import (
         ContextSettings,
         DeliverySettings,
         RuntimeSettings,
         use_settings,
     )
+    from self_context.resources import resource_root
 
-    monkeypatch.setattr(pipeline, "_TOKENIZERS", {})
-    assert pipeline._TOK[0] is None
+    monkeypatch.setattr(delivery, "_TOKENIZERS", {})
+    assert delivery._TOK[0] is None
     with (
         use_settings(ContextSettings()),
-        pytest.raises(ValueError, match="TREEFLOW_TOKENIZER"),
+        pytest.raises(ValueError, match="SELF_CONTEXT_TOKENIZER"),
     ):
-        pipeline._tokenizer_path()
+        delivery._tokenizer_path()
     tokenizer_path = str(tmp_path / "actor-tokenizer")
 
     class Tokenizer:
@@ -213,16 +218,16 @@ def test_proxy_tokenizer_and_sla_resources_are_portable(tmp_path, monkeypatch):
             delivery=DeliverySettings(tokenizer_path=tokenizer_path)
         )
     ):
-        pipeline._load_tokenizer()
-        assert pipeline._deliverable_tokens("abc", []) == 3
+        delivery._load_tokenizer()
+        assert delivery._deliverable_tokens("abc", []) == 3
         assert (
-            pipeline._deliverable_tokens(
+            delivery._deliverable_tokens(
                 "a", [{"function": {"name": "tool", "arguments": "{}"}}]
             )
             == 7
         )
     with use_settings(ContextSettings()):
-        adapter = pipeline._load_sla()
+        adapter = sla_turn._load_sla()
         assert Path(adapter.__file__) == (
             resource_root() / "baselines/sla/sla_adapter.py"
         )
@@ -232,7 +237,7 @@ def test_proxy_tokenizer_and_sla_resources_are_portable(tmp_path, monkeypatch):
     with use_settings(
         ContextSettings(runtime=RuntimeSettings(baseline_directory=str(custom)))
     ):
-        assert pipeline._load_sla().VALUE == 17
+        assert sla_turn._load_sla().VALUE == 17
     with (
         use_settings(
             ContextSettings(
@@ -243,14 +248,15 @@ def test_proxy_tokenizer_and_sla_resources_are_portable(tmp_path, monkeypatch):
         ),
         pytest.raises(FileNotFoundError, match="SLA_BASELINE_DIR"),
     ):
-        pipeline._load_sla()
+        sla_turn._load_sla()
 
 
-@pytest.mark.parametrize("overlay", [False, True])
-def test_react_help_without_runtime_assets(tmp_path, overlay):
-    paths = [ROOT / "ablations/src", SRC] if overlay else [SRC]
+def test_react_help_without_runtime_assets(tmp_path):
+    paths = [SRC]
     environment = {
         "PATH": os.environ.get("PATH", ""),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+        "PYTHONUTF8": "1",
         "HOME": str(tmp_path),
         "PYTHONPATH": os.pathsep.join(map(str, paths)),
         "PYTHONNOUSERSITE": "1",
@@ -258,7 +264,13 @@ def test_react_help_without_runtime_assets(tmp_path, overlay):
         "TRANSFORMERS_OFFLINE": "1",
     }
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "treeflow.proxy.react_client", "--help"],
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "self_context.engine.proxy.react_client",
+            "--help",
+        ],
         cwd=tmp_path,
         env=environment,
         capture_output=True,
@@ -270,17 +282,18 @@ def test_react_help_without_runtime_assets(tmp_path, overlay):
     assert "usage:" in result.stdout
 
 
-@pytest.mark.parametrize("overlay", [False, True])
-def test_proxy_import_paths_and_lazy_optional_dependencies(tmp_path, overlay):
-    """Only the router-aware client is shadowed by the ablation overlay."""
+def test_proxy_import_paths_and_lazy_optional_dependencies(tmp_path):
+    """All engine and gateway modules use the installed source namespace."""
     import json
 
-    paths = [ROOT / "ablations/src", SRC] if overlay else [SRC]
+    paths = [SRC]
     environment = {
         "PATH": os.environ.get("PATH", ""),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+        "PYTHONUTF8": "1",
         "HOME": str(tmp_path),
         "PYTHONPATH": os.pathsep.join(map(str, paths)),
-        "TREEFLOW_UPSTREAM": "mock",
+        "SELF_CONTEXT_UPSTREAM": "mock",
         "HF_HUB_OFFLINE": "1",
         "TRANSFORMERS_OFFLINE": "1",
     }
@@ -297,11 +310,7 @@ def test_proxy_import_paths_and_lazy_optional_dependencies(tmp_path, overlay):
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
     for name, location in report["locations"].items():
-        expected_root = (
-            ROOT / "ablations/src"
-            if overlay and name == "treeflow.proxy.react_client"
-            else SRC
-        )
+        expected_root = SRC
         assert Path(location).is_relative_to(expected_root), (name, location)
     assert report["heavy_imports"] == []
     assert not report["tokenizer_started"]

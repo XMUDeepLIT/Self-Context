@@ -9,10 +9,10 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from self_context.engine.proxy.ptypes import UpstreamReply
+from self_context.engine.proxy.session import Session, SessionStore
 from self_context.protocols import codec_for
 from self_context.protocols.base import CanonicalRequest, Content
-from treeflow.proxy.ptypes import UpstreamReply
-from treeflow.proxy.session import Session, SessionStore
 
 from .base import ModelBackend, ProviderError
 from .metadata import reconcile_stop, sum_counters

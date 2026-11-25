@@ -6,7 +6,7 @@ import asyncio
 
 import httpx
 
-from treeflow.proxy.settings import current_settings
+from self_context.engine.proxy.settings import current_settings
 
 from .base import ModelTransport, ProviderError
 from .trace import RecordingTransport, WireTrace

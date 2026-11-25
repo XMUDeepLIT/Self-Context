@@ -8,10 +8,10 @@ import json
 import httpx
 import pytest
 
+from self_context.engine.proxy.settings import ContextSettings, RuntimeSettings
 from self_context.gateway import GatewayConfig, create_app
 from self_context.traces import check_full_trace, read_jsonl
 from tests.protocol_builders import request_body
-from treeflow.proxy.settings import ContextSettings, RuntimeSettings
 
 
 def sse_events(*, usage=False):

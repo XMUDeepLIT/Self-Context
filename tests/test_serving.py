@@ -47,25 +47,26 @@ def test_dry_run_is_dependency_free_and_does_not_create_logs(tmp_path):
 
 
 def test_method_flags_do_not_leak_from_an_old_shell(tmp_path, monkeypatch):
-    monkeypatch.setenv("TREEFLOW_V106", "1")
-    monkeypatch.setenv("TREEFLOW_ABLATION", "old")
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_KEY", "private-value")
+    monkeypatch.setenv("SELF_CONTEXT_REDIRECT_STALLED", "1")
+    monkeypatch.setenv("SELF_CONTEXT_PROFILE", "old")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_KEY", "private-value")
     args = serving.arguments(argv(tmp_path))
     env = serving.environment(args, tmp_path)
-    assert "TREEFLOW_V106" not in env and "TREEFLOW_ABLATION" not in env
+    assert "SELF_CONTEXT_REDIRECT_STALLED" not in env
+    assert env["SELF_CONTEXT_PROFILE"] == "self_context"
     assert (
-        env["TREEFLOW_SELF"]
-        == env["TREEFLOW_V105"]
-        == env["TREEFLOW_EVENT_CKPT"]
+        env["SELF_CONTEXT_SELF"]
+        == env["SELF_CONTEXT_CHECKPOINTS"]
+        == env["SELF_CONTEXT_EVENT_CKPT"]
         == "1"
     )
-    assert env["TREEFLOW_UPSTREAM_KEY"] == "private-value"
-    assert env["TREEFLOW_TRACE_FULL"].endswith("trace.full.jsonl.gz")
-    assert env["TREEFLOW_MODE"] == "treeflow3"
+    assert env["SELF_CONTEXT_UPSTREAM_KEY"] == "private-value"
+    assert env["SELF_CONTEXT_TRACE_FULL"].endswith("trace.full.jsonl.gz")
+    assert env["SELF_CONTEXT_MODE"] == "self_context"
 
 
 def test_no_secret_in_dry_run(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_KEY", "private-value")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_KEY", "private-value")
     serving.main(argv(tmp_path, "--dry-run"))
     assert "private-value" not in capsys.readouterr().out
 

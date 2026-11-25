@@ -24,7 +24,8 @@ def validate_search_url(value: str) -> str:
         or any(c.isspace() for c in value)
     ):
         raise ValueError(
-            "BCP_SEARCH_URL must be an HTTP(S) base URL without credentials, query, or fragment"
+            "BCP_SEARCH_URL must be an HTTP(S) base URL "
+            "without credentials, query, or fragment"
         )
     _ = parsed.port
     return value.rstrip("/")

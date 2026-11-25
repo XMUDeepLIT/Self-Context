@@ -27,7 +27,7 @@ from baselines.context_policies.controllers import (
     MethodBudget,
     tokenizer,
 )
-from treeflow.env_bcp import MAX_TOOL_CALLS, BCPEnv, load_tasks
+from self_context.engine.env_bcp import MAX_TOOL_CALLS, BCPEnv, load_tasks
 
 D = pathlib.Path(__file__).resolve().parents[1] / "selfcompact"
 

@@ -1,132 +1,251 @@
 # Self-Context
 
-Model-controlled context management for tool-using agents. Self-Context maintains
-an editable working graph and lets an agent fold or restore tool observations.
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml)
+[![uv locked](https://img.shields.io/badge/uv-locked-555)](uv.lock)
+[![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml)
 
-## Models, benchmarks and methods
+Model-controlled context management for tool-using agents. The model maintains
+an editable working graph, folds tool observations after extracting evidence,
+and unfolds the original observations when needed. The gateway keeps context
+policy separate from your harness and provider message formats.
 
-| | Supported configurations |
-|---|---|
-| Models | Qwen3.6-27B-FP8, Qwen3.8-27B-FP8 |
-| Benchmarks | BrowseComp-Plus (830 tasks), Terminal-Bench 2.1 (89), QwenClawBench v1.1 (100) |
-| Methods | Self-Context, Vanilla, SLA, CLM, SPELL, ACM-Style, Context-Folding, Self-Compacting, MEM1 |
-| Ablations | Graph-only, Fold-only, Flat-XML |
+[Quick start](#quick-start) · [Own agent](#use-your-own-agent) ·
+[Reproduction](#reproduce-experiments) · [Installation](docs/installation.md) ·
+[Gateway](docs/gateway.md) · [Results](docs/results.md) ·
+[Contributing](CONTRIBUTING.md)
 
-Context-Folding and MEM1 use inference-time policies. CLM and SPELL have separate
-runtime dependencies; see [baseline setup](docs/baselines.md).
+![Harness, gateway and backend with graph and fold feedback](assets/overview.svg)
 
-## Install
+## Quick start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run
+from this checkout on Linux/POSIX with Python 3.12:
+
+```sh
+uv sync --locked
+uv run --no-sync python quick_start.py
+```
+
+Dependency installation can require network access; the demo itself is offline.
+It runs a deterministic three-turn tool loop through the actual graph and fold
+implementation, using a tiny fictional local archive. Inspect the graph updates,
+folded observation and final answer. Displayed context counts are estimates, not
+provider-billed tokens. Scripted replies demonstrate engine behavior, not model
+reasoning or benchmark performance. No API key, model, dataset or sandbox is needed.
+
+Actual output excerpt (the full run also prints each working graph):
+
+```text
+Self-Context demo | offline mock (no network)
+Turn 1: retrieve(archive:vale) -> 6803 characters
+Fold turn 1: 11770 -> 5055 serialized context characters (exact character count; not model tokens)
+Estimated context tokens: 2894 -> 1215 (character-based estimate: ceil(native._size / 4); NOT model tokenizer or billed tokens)
+Turn 2: retrieve(archive:larkspur) -> 48 characters
+Turn 3: answer
+Answer: The River Alder runs through Larkspur, Mira Vale's birthplace.
+Usage: offline mock; no model tokens or API charges.
+```
+
+To use live model replies instead, explicitly supply an API base and served model:
+
+```sh
+uv run --no-sync python quick_start.py \
+  --upstream http://127.0.0.1:8000/v1 --model Qwen3.8-27B --provider openai
+```
+
+### What the model writes
+
+This ten-line view shows the demo's second reply and the tool observation sent
+in the next request. Graph operations are assistant content; the harness tool
+call remains a native API field, without a commit wrapper. Turn 1 and `f1`
+already exist. Unfold restores the original observation with
+`<node op="unfold" turns="1"/>` inside `<graph>`.
+
+```text
+assistant.content:
+<graph>
+  <node op="add" id="f2" type="finding" parents="f1" source="archive:vale">Mira Vale was born in Larkspur.</node>
+  <node op="fold" turns="1">archive:vale: birthplace Larkspur; retained in f2.</node>
+</graph>
+assistant.tool_calls:
+[{"id":"call_2","type":"function","function":{"name":"retrieve","arguments":"{\"document\": \"archive:larkspur\"}"}}]
+next request, folded observation:
+{"role":"tool","tool_call_id":"call_1",
+ "content":"Biography: Mira Vale was born in Larkspur. Consult archive:l ... [turn 1 folded by you: archive:vale: birthplace Larkspur; retained in f2. | 6,803 chars; unfold with <node op=\"unfold\" turns=\"1\"/>]"}
+```
+
+## Use your own agent
+
+Keep your harness; point its SDK at the gateway. Download a local actor tokenizer
+first, following [models](docs/models.md). For an OpenAI-compatible provider:
+
+```sh
+uv run --no-sync self-context-gateway \
+  --upstream http://127.0.0.1:8000/v1 --model Qwen3.8-27B \
+  --provider openai --tokenizer /path/to/Qwen3.8-27B-FP8 \
+  --port 8700 --log-dir outputs/gateway-openai
+```
+
+For an Anthropic provider, set `MODEL_API_KEY` privately and use a new log directory:
+
+```sh
+uv run --no-sync self-context-gateway \
+  --upstream https://api.anthropic.com/v1 --model "$ANTHROPIC_MODEL" \
+  --provider anthropic --max-output-tokens 8192 \
+  --tokenizer /path/to/actor-tokenizer --port 8700 \
+  --log-dir outputs/gateway-anthropic
+```
+
+Both harness formats work with either provider. SDK base URLs intentionally differ:
+
+```python
+from openai import OpenAI
+from anthropic import Anthropic
+
+openai_client = OpenAI(base_url="http://127.0.0.1:8700/v1", api_key="local-client-key")
+anthropic_client = Anthropic(base_url="http://127.0.0.1:8700", api_key="local-client-key")
+```
+
+Install the optional Anthropic SDK in your client environment if needed. Set
+`GATEWAY_API_KEY=local-client-key` privately to require that client key. Provider
+credentials remain separate. Use `--dry-run` to inspect configuration without
+requests or writes. See [gateway](docs/gateway.md) for authentication, sessions,
+resume, recording and streaming; [protocols](docs/protocols.md) for mappings.
+
+## Reproduce experiments
+
+The offline demo is not a reproduction. Install the full locked environment:
 
 ```sh
 uv sync --locked --extra data --group dev
-uv run --no-sync self-context --help
+uv run --no-sync self-context doctor
+uv run --no-sync self-context doctor --benchmark bcp
 ```
 
-uv uses Python 3.12, downloading it if needed, and creates `.venv` locally.
-`sh scripts/setup.sh` runs the same setup command. Setup installs Python packages
-only, not model weights, datasets, containers or sandbox services.
-Use `uv run --no-sync` before the commands below, or activate `.venv`.
+Doctor is read-only. Add `--live` only for explicit service probes; it does not
+prepare missing assets or launch experiments. Prepare the
+[models](docs/models.md), [datasets](docs/datasets.md),
+[baseline runtimes](docs/baselines.md), and [native environments](docs/native-environments.md)
+before running. `sh scripts/setup.sh --native` installs the locked developer
+and native actor environments, not weights, datasets or sandbox services.
 
-For native benchmarks, `sh scripts/setup.sh --native` also creates the two
-locked actor environments (Harbor 0.20.0 and CLM's Harbor 0.16.1, both with
-E2B support). See [native environments](docs/native-environments.md) for the
-explicit interpreter configuration.
+| Scope | Configurations |
+|---|---|
+| Models | Qwen3.6-27B-FP8 (`qwen36`), Qwen3.8-27B-FP8 (`qwen38`) |
+| Benchmarks | BrowseComp-Plus (`bcp`, 830 tasks), Terminal-Bench 2.1 (`tb21`, 89), QwenClawBench v1.1 (`qwenclaw`, 100) |
+| Nine methods | Self-Context, Vanilla, SLA, CLM, SPELL, ACM-Style, Context-Folding, Self-Compacting, MEM1 |
+| Three ablations | Graph-only, Fold-only, Flat-XML |
 
-For wheel installation, resource paths and separate native environments, see
-[installation](docs/installation.md).
+TB and QC use AgentENV; BCP CLM uses host Docker. Context-Folding and MEM1 use
+inference-time policies. Component licenses and extra runtime requirements apply.
 
-## Prepare models and data
-
-Download the model checkpoints and start an SGLang service:
-
-```sh
-python scripts/download_models.py --model all --output-dir /path/to/models
-bash scripts/serve_model.sh --model qwen38 --output-dir /path/to/models \
-  --port 8000 --gpus 0,1,2,3
-```
-
-- [Models](docs/models.md): checkpoint downloads, local validation and serving.
-- [BrowseComp-Plus](docs/browsecomp-plus.md): corpus, retrieval tokenizer and BM25 index.
-- [Terminal-Bench](docs/terminal-bench.md): tasks and AgentENV templates.
-- [QwenClawBench](docs/qwenclawbench.md): OpenClaw runtime, tasks and grading.
-
-TB and QC run in AgentENV. BCP CLM runs through host Docker.
-
-## Configure
-
-Use `.env.example` as a reference and export your local settings:
+Use [.env.example](.env.example) as a reference; it is not automatically loaded.
+Keep credentials in a private environment file. Wheel users must leave
+`SELF_CONTEXT_ROOT` unset for packaged resource discovery. Set model/data/output
+paths and endpoints explicitly, for example:
 
 ```sh
 export MODEL_DIR=/path/to/models/Qwen
 export DATA_DIR=/path/to/data
-export OUTPUT_DIR=/path/to/results
+export OUTPUT_DIR=/path/to/new/results
 export MODEL_BASE_URL=http://127.0.0.1:8000/v1
 export MODEL_API_KEY=EMPTY
 export JUDGE_BASE_URL=http://judge-server:8000/v1
 export JUDGE_MODEL=Qwen3.8-27B
 ```
 
-Keep credentials in a private environment file. Wheel installations discover their
-packaged resources automatically; leave `SELF_CONTEXT_ROOT` unset. Source users
-can set it to the release directory when running from another working directory.
-
-## Run
-
-Inspect a command, then run one task:
+Inspect a plan, then run one task:
 
 ```sh
-self-context run --model qwen38 --benchmark bcp --method self-context \
-  --seed 0 --limit 1 --dry-run
-self-context run --model qwen38 --benchmark bcp --method self-context \
-  --seed 0 --limit 1
+uv run --no-sync self-context run --model qwen38 --benchmark bcp \
+  --method self-context --seed 0 --limit 1 --dry-run
+uv run --no-sync self-context run --model qwen38 --benchmark bcp \
+  --method self-context --seed 0 --limit 1
 ```
 
-Omit `--limit` to run the full benchmark. Each run writes to a new output directory.
+Omit `--limit` for a full benchmark. Run seeds 0, 1 and 2. Existing outputs are
+rejected, not silently overwritten. Matrix commands print plans by default:
 
 ```sh
-self-context matrix --kind main > main-matrix.json
-self-context matrix --kind ablation > ablation-matrix.json
-python scripts/run_matrix.py --models qwen38 --benchmarks bcp \
-  --methods self-context vanilla --execute
+uv run --no-sync self-context matrix --kind main > main-matrix.json
+uv run --no-sync self-context matrix --kind ablation > ablation-matrix.json
+uv run --no-sync python scripts/run_matrix.py --models qwen38 --benchmarks bcp \
+  --methods self-context vanilla --seeds 0 --limit 1
+# Add --execute to run the selected plans.
 ```
 
-See [running experiments](docs/running.md), [records](docs/trajectories.md) and
-[results](docs/results.md) for baseline commands, grading and aggregation.
-
-## Use your own harness
+After three full runs, aggregate their actual verifier grades:
 
 ```sh
-self-context-gateway --upstream "$MODEL_BASE_URL" --model Qwen3.8-27B \
-  --tokenizer "$MODEL_DIR/Qwen3.8-27B-FP8" --log-dir outputs/gateway
+uv run --no-sync self-context aggregate \
+  "$OUTPUT_DIR/qwen38/bcp/self-context/seed-0" \
+  "$OUTPUT_DIR/qwen38/bcp/self-context/seed-1" \
+  "$OUTPUT_DIR/qwen38/bcp/self-context/seed-2"
 ```
 
-Harness and provider formats are configured independently. Both sides support
-OpenAI and Anthropic. See [gateway setup](docs/gateway.md),
-[protocols](docs/protocols.md) and [architecture](docs/architecture.md).
+Smoke runs cannot be aggregated as full benchmark scores. No unfinalized scores
+are published here. See [results](docs/results.md) for completion and accounting
+rules and [running](docs/running.md) for all method identifiers and limits.
 
-## Project layout
+### Outputs
+
+A BCP Self-Context run uses this layout; files depend on execution/grading progress:
 
 ```text
-src/self_context/   launchers, protocols and model backends
-src/treeflow/       graph and context-management engine
-baselines/         baseline implementations and licenses
-ablations/         component ablations
-harnesses/         benchmark agents and sandbox transport
-configs/           model and runtime settings
-scripts/           model and dataset preparation
-provenance/        source references and content manifests
-tests/             unit and integration tests
-docs/              setup and API guides
+$OUTPUT_DIR/qwen38/bcp/self-context/seed-0/
+├── run.json                 # status, configuration and completion metadata
+├── grades.json              # verifier records, after grading
+├── usage.json               # actor, management and judge accounting
+├── episodes.jsonl           # BCP actor episodes
+├── proxy.log                # gateway process log
+├── trace.jsonl              # turn summaries
+├── trace.full.jsonl.gz      # full trajectory
+├── sessions.pkl             # trusted local checkpoint
+└── wire/                    # harness and provider HTTP evidence
 ```
 
-See [contributing](CONTRIBUTING.md), [testing](docs/validation.md) and
-[extensions](docs/extensions.md) for development.
+Native methods retain additional harness artifacts. Grade completion, actor exit
+and recording completion are independent. Missing usage is unknown, not zero.
+Protect logs and checkpoints as sensitive task data. See [trajectories](docs/trajectories.md).
 
-## Licenses
+## Project map
 
-First-party Self-Context code is licensed under [Apache-2.0](LICENSE).
-Bundled third-party components retain their own licenses and notices, listed in
-[NOTICE](NOTICE) and with their sources. In particular, CLM uses CC BY-NC 4.0.
-The complete bundle, including CLM, is not unrestricted Apache-2.0 software.
+```text
+src/self_context/          CLI, demo, gateway, protocols and model backends
+src/self_context/engine/   unified graph, history and turn pipeline
+baselines/                baseline integrations and component licenses
+harnesses/                benchmark agents and sandbox transport
+configs/                  model and native runtime settings
+scripts/                  preparation, matrix and release tools
+provenance/               source references and content manifests
+assets/                   documentation diagrams
+tests/                    offline and integration tests
+docs/                     setup, API and experiment guides
+```
+
+Graph-only and Fold-only use `ContextProfile` in the same engine, not an import
+overlay. See [architecture](docs/architecture.md), [ablations](docs/ablations.md),
+[extensions](docs/extensions.md), and [testing](docs/validation.md).
+
+## License and citation
+
+First-party Self-Context code is [Apache-2.0](LICENSE). Bundled components retain
+their own licenses and notices in [NOTICE](NOTICE) and [baseline sources](docs/baselines.md).
+CLM is CC BY-NC 4.0. The complete bundle is not unrestricted Apache-2.0 software.
+
+Provisional software citation only, pending verified paper metadata:
+
+```bibtex
+@misc{selfcontext_software,
+  title = {Self-Context software},
+  url = {https://github.com/XMUDeepLIT/Self-Context},
+  note = {Provisional software citation; paper metadata not yet verified}
+}
+```
+
+The documentation borrows the useful onboarding sequence from
+[AgentFlow](https://github.com/lupantech/AgentFlow): runnable quick start,
+preflight checks, own-model setup and explicit log documentation. This is a
+presentation reference, not an implementation or performance claim. See
+[contributing](CONTRIBUTING.md) for the source references and design rationale.

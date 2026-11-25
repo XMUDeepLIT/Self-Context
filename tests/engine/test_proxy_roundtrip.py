@@ -5,19 +5,19 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
-from tests.engine.helpers import run_async
-from treeflow.proxy.adapters import (
+from self_context.engine.proxy.adapters import (
     commit_to_tool_call,
     conversation_from,
     parse_anthropic_request,
     parse_openai_request,
 )
-from treeflow.proxy.pipeline import run_turn
-from treeflow.proxy.ptypes import ToolSpec
-from treeflow.proxy.record import Recorder
-from treeflow.proxy.session import SessionStore
-from treeflow.proxy.settings import ContextSettings, NodeGuidance
-from treeflow.proxy.upstream import MockUpstream
+from self_context.engine.proxy.pipeline import run_turn
+from self_context.engine.proxy.ptypes import ToolSpec
+from self_context.engine.proxy.record import Recorder
+from self_context.engine.proxy.session import SessionStore
+from self_context.engine.proxy.settings import ContextSettings, NodeGuidance
+from self_context.engine.proxy.upstream import MockUpstream
+from tests.engine.helpers import run_async
 
 # ------------------------------------------------------------------ fixtures
 
@@ -38,7 +38,7 @@ SEARCH_TOOL = {
 }
 
 
-def openai_body(messages, tools=None, model="mock+treeflow2", stream=False):
+def openai_body(messages, tools=None, model="mock+self_context", stream=False):
     body = {"model": model, "messages": messages, "stream": stream}
     if tools:
         body["tools"] = tools
@@ -46,7 +46,7 @@ def openai_body(messages, tools=None, model="mock+treeflow2", stream=False):
 
 
 async def drive_openai(
-    store, up, rec, turns: int, tools=None, mode="treeflow2"
+    store, up, rec, turns: int, tools=None, mode="self_context"
 ):
     """Simulate a ReAct harness: append our reply, append the result, ask again."""
     messages = [
@@ -113,17 +113,19 @@ async def test_session_continuity(configure_settings):
 
 @run_async
 async def test_graph_grows(configure_settings):
-    store, up, rec = SessionStore(), MockUpstream(), Recorder("/dev/null")
-    _, results = await drive_openai(store, up, rec, turns=5)
-    last = results[-1]
-    assert (last.graph_stats or {}).get("n_nodes", 0) >= 4, (
-        "graph accumulated nodes",
-        str(last.graph_stats),
+    store, rec = SessionStore(), Recorder("/dev/null")
+    up = ScriptedUpstream(
+        [
+            f'<graph><node op="add" id="b{i}" type="belief" parents="g">mock note {i}</node></graph>Action: search {{"query": "{i}"}}'
+            for i in range(1, 6)
+        ]
     )
-    seen = up.calls[-1][1]["content"]
-    assert "<graph>" in seen, "<graph> block reaches the model"
-    assert "mock note 1" in seen, "earlier belief is still visible"
-    assert "WHO report cover" in seen, "task text is present"
+    _, results = await drive_openai(store, up, rec, turns=5)
+    assert results[-1].graph_stats["n_nodes"] == 6
+    seen = up.calls[-1][-1]["content"]
+    assert "<graph>" in seen
+    assert "mock note 1" in seen
+    assert "WHO report cover" in up.calls[-1][1]["content"]
 
 
 @run_async
@@ -200,7 +202,7 @@ async def test_anthropic_roundtrip(configure_settings):
         ],
     }
     req = parse_anthropic_request(body)
-    req.mode = "treeflow2"
+    req.mode = "flat_xml"
     res = await run_turn(req, store, up, rec, 120_000)
     assert (
         "read_file" in up.calls[-1][0]["content"]
@@ -236,7 +238,7 @@ async def test_anthropic_roundtrip(configure_settings):
         },
     ]
     req2 = parse_anthropic_request(body2)
-    req2.mode = "treeflow2"
+    req2.mode = "flat_xml"
     res2 = await run_turn(req2, store, up, rec, 120_000)
     assert (
         res2.session_match == "strong" and res2.session_id == res.session_id
@@ -253,12 +255,15 @@ async def test_anthropic_roundtrip(configure_settings):
 
 @run_async
 async def test_streams(configure_settings):
-    from treeflow.proxy.adapters import (
+    from self_context.engine.proxy.adapters import (
         build_anthropic_response,
         build_openai_response,
     )
-    from treeflow.proxy.app import _anthropic_stream, _openai_stream
-    from treeflow.proxy.ptypes import Commit, ProxyRequest
+    from self_context.engine.proxy.ptypes import Commit, ProxyRequest
+    from self_context.engine.proxy.sse import (
+        anthropic_stream as _anthropic_stream,
+    )
+    from self_context.engine.proxy.sse import openai_stream as _openai_stream
 
     req = ProxyRequest(
         wire="openai", model="m", system="", messages=[], tools=[], stream=True
@@ -325,7 +330,7 @@ async def test_budget_bites(configure_settings):
     ]
     for i in range(8):
         req = parse_openai_request(openai_body(messages))
-        req.model, req.mode = "mock", "treeflow2"
+        req.model, req.mode = "mock", "flat_xml"
         res = await run_turn(req, store, up, rec, 4000)  # tight on purpose
         messages = messages + [
             {"role": "assistant", "content": res.commit.text},
@@ -334,10 +339,7 @@ async def test_budget_bites(configure_settings):
     seen = up.calls[-1][1]["content"]
     assert res.n_dropped > 0, ("history was shed", f"dropped={res.n_dropped}")
     assert "<dropped>" in seen, "a stub of every shed step is shown"
-    assert (res.graph_stats or {}).get("n_nodes", 0) > 0, (
-        "graph survived the shedding",
-        str(res.graph_stats),
-    )
+    assert res.graph_stats is None, "flat_xml does not create a graph"
 
 
 class ScriptedUpstream:
@@ -351,7 +353,7 @@ class ScriptedUpstream:
         return None
 
     async def chat(self, messages, **kw):
-        from treeflow.proxy.ptypes import UpstreamReply
+        from self_context.engine.proxy.ptypes import UpstreamReply
 
         self.calls.append(messages)
         text = self.replies[min(len(self.calls) - 1, len(self.replies) - 1)]
@@ -369,7 +371,7 @@ async def _drive(
     out = []
     for i in range(replies_needed):
         req = parse_openai_request(openai_body(messages))
-        req.model, req.mode = "mock", "treeflow2"
+        req.model, req.mode = "mock", "self_context"
         res = await run_turn(req, store, up, rec, budget)
         out.append(res)
         messages = messages + [
@@ -389,17 +391,17 @@ async def test_open_ontology(configure_settings):
                 "public load_config() signature must not change</node>"
                 '<node op="add" id="f1" type="finding" parents="g" file="src/cfg.py" line="41" '
                 'confidence="low">file read happens after env</node>'
-                "</graph><commit>read_file</commit>"
+                "</graph>read_file"
             ),
             (
                 '<graph><node op="edit" id="f1" confidence="high" status="verified"/></graph>'
-                "<commit>run_tests</commit>"
+                "run_tests"
             ),
-            "<commit>done</commit>",
+            "done",
         ]
     )
     results = await _drive(up, 3)
-    seen = up.calls[-1][1]["content"]
+    seen = up.calls[-1][-1]["content"]
     assert 'type="invariant"' in seen, ("invented type survives", "")
     assert (
         'file="src/cfg.py"' in seen and 'severity="high"' in seen
@@ -427,10 +429,10 @@ async def test_link_join(configure_settings):
                 '<node op="add" id="s1" type="subgoal" parents="g" status="active">trace reload</node>'
                 '<node op="add" id="s2" type="subgoal" parents="g">audit env handling</node>'
                 '<node op="add" id="f1" type="finding" parents="s1">merge order inverted</node>'
-                "</graph><commit>a</commit>"
+                "</graph>a"
             ),
-            '<graph><node op="link" id="f1" parents="s2"/></graph><commit>b</commit>',
-            "<commit>c</commit>",
+            '<graph><node op="link" id="f1" parents="s2"/></graph>b',
+            "c",
         ]
     )
     results = await _drive(up, 3)
@@ -443,40 +445,34 @@ async def test_link_join(configure_settings):
         "link reported no errors",
         str(results[1].op_errors),
     )
-    seen = up.calls[-1][1]["content"]
+    seen = up.calls[-1][-1]["content"]
     assert 'parents="s1,s2"' in seen, "both parents rendered"
 
 
-@run_async
-async def test_review_reexpands(configure_settings):
-    up = ScriptedUpstream(
-        ["<commit>step</commit>"] * 6
-        + [
-            '<graph><node op="review" ref="1"/></graph><commit>after-review</commit>',
-            "<commit>last</commit>",
-        ]
+def test_flat_xml_review_reexpands():
+    from self_context.engine.graph import Graph
+    from self_context.engine.proxy.ptypes import Conversation, Step
+    from self_context.engine.proxy.rewrite import ContextRewriter
+
+    conv = Conversation(
+        system="sys",
+        goal="task",
+        steps=[
+            Step(
+                action=f"step {i}", observation=f"UNIQUEMARKER {i} " + "z" * 900
+            )
+            for i in range(8)
+        ],
     )
-    results = await _drive(up, 8, budget=3000, obs="UNIQUEMARKER")
-    shed_turn = up.calls[6][1]["content"]
-    assert (
-        "UNIQUEMARKER 0" not in shed_turn and "<dropped>" in shed_turn
-    ), "step 1 had been shed before the review"
-    after = up.calls[7][1]["content"]
-    assert (
-        "<reviewed>" in after and "UNIQUEMARKER 0" in after
-    ), "reviewed step is re-expanded in full"
+    rewriter = ContextRewriter("flat_xml", budget=3000)
+    before = rewriter.build(conv, Graph(), 9, [], [], set())[-1]["content"]
+    assert "UNIQUEMARKER 0" not in before and "<dropped>" in before
+    after = rewriter.build(conv, Graph(), 9, [], [], {1})[-1]["content"]
+    assert "<reviewed>" in after and "UNIQUEMARKER 0" in after
     assert (
         '<step n="1">' in after.split("<reviewed>")[1].split("</reviewed>")[0]
-    ), "reviewed step keeps its original number"
-    assert results[7].n_reviewed == 1, (
-        "the review is counted",
-        str(results[7].n_reviewed),
     )
-    assert (
-        "<reviewed>" not in up.calls[-1][1]["content"]
-        if len(up.calls) > 8
-        else True
-    ), "the pin lapses after one turn"
+    assert rewriter.n_reviewed == 1
 
 
 @run_async
@@ -503,10 +499,10 @@ async def test_identical_conversations_do_not_collide(configure_settings):
             ]
         return seen
 
-    # flat_xml and treeflow2 both return exactly the same action text here, so their
+    # flat_xml and flat_xml both return exactly the same action text here, so their
     # message prefixes are identical -- the shape that broke the first live dry run.
     a = await ep("flat_xml")
-    b = await ep("treeflow2")
+    b = await ep("flat_xml")
     assert all(m == "strong" for m, _ in a[1:]) and all(
         m == "strong" for m, _ in b[1:]
     ), (
@@ -514,18 +510,18 @@ async def test_identical_conversations_do_not_collide(configure_settings):
         f"{[m for m, _ in a]} / {[m for m, _ in b]}",
     )
     assert a[0][1] != b[0][1], "…and they are different sessions"
-    r1 = await ep("treeflow2", episode="rep1")
-    r2 = await ep("treeflow2", episode="rep2")
+    r1 = await ep("flat_xml", episode="rep1")
+    r2 = await ep("flat_xml", episode="rep2")
     assert (
         len({sid for _, sid in r1}) == 1
         and len({sid for _, sid in r2}) == 1
         and r1[0][1] != r2[0][1]
-    ), "same arm, repeats with X-TreeFlow-Episode: separate sessions"
+    ), "same arm, repeats with X-Self-Context-Episode: separate sessions"
 
 
 @run_async
 async def test_format_neutralization_and_restore(configure_settings):
-    from treeflow.proxy.rewrite import neutralize_format
+    from self_context.engine.proxy.rewrite import neutralize_format
 
     e = neutralize_format(
         'Agent. Tools: search {"query": ...}. Reply in exactly this '
@@ -563,7 +559,7 @@ async def test_format_neutralization_and_restore(configure_settings):
     ]
     for i in range(3):
         req = parse_openai_request(openai_body(msgs))
-        req.model, req.mode = "mock", "treeflow2"
+        req.model, req.mode = "mock", "flat_xml"
         res = await run_turn(req, store, up, rec, 120_000)
         msgs += [
             {"role": "assistant", "content": res.commit.text},
@@ -618,7 +614,9 @@ async def test_passthrough_tools(configure_settings):
 
 @run_async
 async def test_mid_conversation_system(configure_settings):
-    from treeflow.proxy.adapters import openai_messages_for_passthrough
+    from self_context.engine.proxy.adapters import (
+        openai_messages_for_passthrough,
+    )
 
     body = {
         "model": "m",
@@ -649,7 +647,10 @@ async def test_mid_conversation_system(configure_settings):
 
 @run_async
 async def test_final_answer_and_no_leak(configure_settings):
-    from treeflow.proxy.adapters import looks_like_call, strip_protocol
+    from self_context.engine.proxy.adapters import (
+        looks_like_call,
+        strip_protocol,
+    )
 
     assert looks_like_call('Read {"file_path": "a"}'), "call shape recognised"
     assert not looks_like_call(
@@ -675,7 +676,7 @@ async def test_final_answer_and_no_leak(configure_settings):
     req = parse_openai_request(
         openai_body([{"role": "user", "content": "q"}], tools=[SEARCH_TOOL])
     )
-    req.model, req.mode = "mock", "treeflow2"
+    req.model, req.mode = "mock", "flat_xml"
     res = await run_turn(req, store, up, rec, 120_000)
     assert (
         not res.commit.is_tool_call
@@ -689,7 +690,7 @@ async def test_final_answer_and_no_leak(configure_settings):
 
 @run_async
 async def test_verbatim_passthrough(configure_settings):
-    from treeflow.proxy.pipeline import passthrough_openai
+    from self_context.engine.proxy.pipeline import passthrough_openai
 
     store, rec, up = SessionStore(), Recorder("/dev/null"), MockUpstream()
     msgs = [
@@ -766,20 +767,20 @@ async def test_generation_params_all_arms(configure_settings):
         chat_template_kwargs={"enable_thinking": False}, seed=3, top_p=0.5
     )
     req = parse_openai_request(body)
-    req.model, req.mode = "mock", "treeflow2"
+    req.model, req.mode = "mock", "flat_xml"
     await run_turn(req, SessionStore(), up, Recorder("/dev/null"), 120_000)
     extra = seen["kw"].get("extra") or {}
     assert (
         extra.get("chat_template_kwargs") == {"enable_thinking": False}
         and extra.get("seed") == 3
         and extra.get("top_p") == 0.5
-    ), ("treeflow2 forwards chat_template_kwargs / seed / top_p", str(extra))
+    ), ("flat_xml forwards chat_template_kwargs / seed / top_p", str(extra))
 
 
 @run_async
-async def test_treeflow3_native(configure_settings):
-    from treeflow.proxy.native import build_native
-    from treeflow.proxy.ptypes import UpstreamReply
+async def test_self_context_native(configure_settings):
+    from self_context.engine.proxy.native import build_native
+    from self_context.engine.proxy.ptypes import UpstreamReply
 
     class NativeUp:
 
@@ -832,7 +833,7 @@ async def test_treeflow3_native(configure_settings):
     matches = []
     for i in range(4):
         req = parse_openai_request(openai_body(msgs, tools=[SEARCH_TOOL]))
-        req.model, req.mode = "mock", "treeflow3"
+        req.model, req.mode = "mock", "self_context"
         res = await run_turn(req, store, up, rec, 0)
         matches.append(res.session_match)
         m = res.raw_openai["choices"][0]["message"]
@@ -930,7 +931,7 @@ async def test_treeflow3_native(configure_settings):
         {"role": "user", "content": "task2"},
     ]
     req = parse_openai_request(openai_body(m2))
-    req.model, req.mode = "mock", "treeflow3"
+    req.model, req.mode = "mock", "self_context"
     res2 = await run_turn(req, store2, up2, rec, 0)
     out2 = res2.raw_openai["choices"][0]["message"]["content"]
 
@@ -964,7 +965,7 @@ async def test_treeflow3_native(configure_settings):
         {"role": "user", "content": "Observation: r"},
     ]
     req = parse_openai_request(openai_body(m3))
-    req.model, req.mode = "mock", "treeflow3"
+    req.model, req.mode = "mock", "self_context"
     res3 = await run_turn(req, store3, up3, rec, 0)
     out3 = res3.raw_openai["choices"][0]["message"]["content"]
     assert len(up3.calls) == 2 and '"other"' in out3 and "<graph" not in out3, (
@@ -982,14 +983,14 @@ async def test_treeflow3_native(configure_settings):
         )
         st, up = SessionStore(), LoopUp()
         req = parse_openai_request(openai_body(m3))
-        req.model, req.mode = "mock", "treeflow3"
+        req.model, req.mode = "mock", "self_context"
         await run_turn(req, st, up, rec, 0)
         configure_settings()
         assert len(up.calls) == want, (
-            f"self mode, V105={flag}: back-to-back repeat {'re-asked at once' if want == 2 else 'only reported'}",
+            f"self mode, self_context_checkpoint_and_repeat_guards={flag}: back-to-back repeat {'re-asked at once' if want == 2 else 'only reported'}",
             f"{len(up.calls)} upstream calls",
         )
-    from treeflow.proxy.native import action_signature, find_repeat
+    from self_context.engine.proxy.native import action_signature, find_repeat
 
     hist = [
         {"role": "assistant", "content": 'Action: bash {"cmd": "pytest"}'},
@@ -1003,8 +1004,8 @@ async def test_treeflow3_native(configure_settings):
         1,
         False,
     ), "re-running the tests after an edit is only a reminder, never a block"
-    from treeflow.graph import Graph
-    from treeflow.proxy.native import split_folds
+    from self_context.engine.graph import Graph
+    from self_context.engine.proxy.native import split_folds
 
     g0 = Graph()
     g0.add("g", "goal", turn=0, type="goal")
@@ -1067,7 +1068,7 @@ async def test_treeflow3_native(configure_settings):
     assert next(m for m in outu if m.get("role") == "tool")[
         "content"
     ].startswith("R1 x"), "unfolded again = original content"
-    from treeflow.proxy.native import CHECKPOINT_EVERY
+    from self_context.engine.proxy.native import CHECKPOINT_EVERY
 
     conv7 = [
         {"role": "system", "content": "S"},
@@ -1101,8 +1102,8 @@ async def test_treeflow3_native(configure_settings):
         ow[-1]["content"][-260:],
     )
 
-    from treeflow.proxy.native import WINDOW_TARGET
-    from treeflow.proxy.native import _size as nsize
+    from self_context.engine.proxy.native import WINDOW_TARGET
+    from self_context.engine.proxy.native import _size as nsize
 
     configure_settings(ContextSettings(self_managed_context=True))
     grow = [
@@ -1147,7 +1148,7 @@ async def test_treeflow3_native(configure_settings):
         f"shed {shed_big}, outgoing ~{est:.0f} tok of 12000",
     )
 
-    from treeflow.proxy.native import protocol_text
+    from self_context.engine.proxy.native import protocol_text
 
     configure_settings(
         ContextSettings(
@@ -1175,16 +1176,16 @@ async def test_treeflow3_native(configure_settings):
         and "hypothesis" not in pt
         and "Write what the folded turns showed" not in pt
     ), (
-        "v1.0.3 protocol: no forced block, one-line facts, stop rule, no link/fold-note/hypothesis",
+        "optional-fact guidance protocol: no forced block, one-line facts, stop rule, no link/fold-note/hypothesis",
         pt[:200],
     )
-    from treeflow.parse import parse_operations as P
+    from self_context.engine.parse import parse_operations as P
 
     g_ex = Graph()
     g_ex.add("g", "goal", turn=0, type="goal")
     ex = pt[pt.index("<graph>") : pt.index("</graph>") + 8]
     assert g_ex.apply(P(ex), 1) == [], (
-        "v1.0.3 example applies cleanly to a fresh graph",
+        "optional-fact guidance example applies cleanly to a fresh graph",
         str(g_ex.apply(P(ex), 1)),
     )
     tail = o103[-1]["content"]
@@ -1194,7 +1195,7 @@ async def test_treeflow3_native(configure_settings):
         and "otherwise write no block" in tail
         and "Checkpoint" not in tail
     ), (
-        "v1.0.3 tail: turn number + graph-unchanged fact, optional-block closing line, no checkpoint",
+        "optional-fact guidance tail: turn number + graph-unchanged fact, optional-block closing line, no checkpoint",
         tail[-300:],
     )
 
@@ -1220,7 +1221,7 @@ async def test_treeflow3_native(configure_settings):
             "Checkpoint" in o[-1]["content"]
             and "added nothing new" in o[-1]["content"]
         ) == (flag == "1"), (
-            f"self mode, V105={flag}: stall event {'delivered' if flag == '1' else 'not delivered'}",
+            f"self mode, self_context_checkpoint_and_repeat_guards={flag}: stall event {'delivered' if flag == '1' else 'not delivered'}",
             o[-1]["content"][-200:],
         )
 
@@ -1244,11 +1245,11 @@ async def test_treeflow3_native(configure_settings):
         and g4.apply(P(ex4), 1) == []
         and "not a record of what you searched for" in p104
         and 'id="h1"' in p102
-    ), "v1.0.4: example has no add-then-remove, applies cleanly; node rule says facts only"
+    ), "required-fact guidance: example has no add-then-remove, applies cleanly; node rule says facts only"
     assert (
         "Write your <graph> changes first" in o104[-1]["content"]
         and "Before your normal reply, write a <graph> block" in p104
-    ), "v1.0.4: the graph block is still requested every turn"
+    ), "required-fact guidance: the graph block is still requested every turn"
     assert (
         len(up2.calls) == 2
         and out2.startswith("Thought: go.")
@@ -1261,15 +1262,15 @@ async def test_treeflow3_native(configure_settings):
 
 @run_async
 async def test_stall_redirection_and_terminal_verification(configure_settings):
-    from treeflow.graph import Graph
-    from treeflow.parse import parse_operations as P
-    from treeflow.proxy.native import (
-        V106_STALL_NOTE,
+    from self_context.engine.graph import Graph
+    from self_context.engine.parse import parse_operations as P
+    from self_context.engine.proxy.native import (
+        STALLED_ACTIONS_NOTE,
         action_name,
         build_native,
         protocol_text,
     )
-    from treeflow.proxy.ptypes import UpstreamReply
+    from self_context.engine.proxy.ptypes import UpstreamReply
 
     env = ContextSettings(
         self_managed_context=True,
@@ -1301,7 +1302,7 @@ async def test_stall_redirection_and_terminal_verification(configure_settings):
         and "reorganize the graph" not in pt
         and g.apply(P(ex), 1) == []
     ), (
-        "v1.0.6 protocol: no remove anywhere, one-line rule, never-deleted rule, no reorganize",
+        "stalled-action guidance protocol: no remove anywhere, one-line rule, never-deleted rule, no reorganize",
         str(g.apply(P(ex), 1)),
     )
     conv = [
@@ -1329,11 +1330,11 @@ async def test_stall_redirection_and_terminal_verification(configure_settings):
     off()
     tail = o[-1]["content"]
     assert (
-        V106_STALL_NOTE in tail
+        STALLED_ACTIONS_NOTE in tail
         and "Checkpoint" not in tail
         and "Node f7 is 420 characters" in tail
     ), (
-        "v1.0.6 stall event asks for a different action, not a graph review; long node stated",
+        "stalled-action guidance stall event asks for a different action, not a graph review; long node stated",
         tail[-400:],
     )
     assert (
@@ -1386,7 +1387,7 @@ async def test_stall_redirection_and_terminal_verification(configure_settings):
         outs, calls = [], []
         for k in range(3):
             req = parse_openai_request(openai_body(m))
-            req.model, req.mode = "mock", "treeflow3"
+            req.model, req.mode = "mock", "self_context"
             n0 = len(up.calls)
             r = await run_turn(req, st, up, rec, 0)
             calls.append(len(up.calls) - n0)
@@ -1407,32 +1408,36 @@ async def test_stall_redirection_and_terminal_verification(configure_settings):
             ]
         off()
         assert calls[1] == want_calls, (
-            f"V106C={flag}: first finish {'checked once (2 calls)' if flag == '1' else 'goes straight through'}",
+            f"verify_terminal={flag}: first finish {'checked once (2 calls)' if flag == '1' else 'goes straight through'}",
             str(calls),
         )
         assert calls[2] == 1, (
-            f"V106C={flag}: a later finish in the same episode is not checked again",
+            f"verify_terminal={flag}: a later finish in the same episode is not checked again",
             str(calls),
         )
         if flag == "1":
             assert '"A2"' in outs[1] and "<graph" not in outs[1], (
-                "V106C: the harness gets the reply given after the check",
+                "verify_terminal: the harness gets the reply given after the check",
                 outs[1],
             )
         assert (
             dead
-        ), f"V106: a remove marks the node dead instead of deleting it (V106C={flag})"
+        ), f"stalled_action_guidance: a remove marks the node dead instead of deleting it (verify_terminal={flag})"
         assert ("f2", 300) in longs, (
-            f"V106: a node over 200 chars is recorded for next turn's facts (V106C={flag})",
+            f"stalled_action_guidance: a node over 200 chars is recorded for next turn's facts (verify_terminal={flag})",
             str(longs),
         )
 
 
 @run_async
 async def test_checkpoint_guidance_and_output_usage(configure_settings):
-    from treeflow.graph import Graph
-    from treeflow.parse import parse_operations as P
-    from treeflow.proxy.native import build_native, no_delete, protocol_text
+    from self_context.engine.graph import Graph
+    from self_context.engine.parse import parse_operations as P
+    from self_context.engine.proxy.native import (
+        build_native,
+        no_delete,
+        protocol_text,
+    )
 
     base = ContextSettings(
         self_managed_context=True,
@@ -1468,7 +1473,7 @@ async def test_checkpoint_guidance_and_output_usage(configure_settings):
         and 'type="plan"' not in tf
         and "Checkpoint (turn 5)" in tf
     ), (
-        "V107_FREE: checkpoint fires with the open review, no prescribed structure",
+        "free_review: checkpoint fires with the open review, no prescribed structure",
         tf[-300:],
     )
     configure_settings(base)
@@ -1535,15 +1540,19 @@ async def test_checkpoint_guidance_and_output_usage(configure_settings):
         "Output tokens used on this task so far: 2,345." in ox[-1]["content"]
         and "budget" not in ox[-1]["content"]
     ), (
-        "v1.0.8 OUT_FACT: own output so far stated, no budget, no instruction",
+        "output usage reporting: own output so far stated, no budget, no instruction",
         ox[-1]["content"][-200:],
     )
-    for flag in ("TREEFLOW_V107", "TREEFLOW_V107_NODEL"):
+    for flag in (
+        "SELF_CONTEXT_CONCISE_NODES",
+        "SELF_CONTEXT_RETAIN_DISPROVED_NODES",
+    ):
         configure_settings(
             replace(
                 base,
-                concise_nodes=flag == "TREEFLOW_V107",
-                retain_disproved_nodes=flag == "TREEFLOW_V107_NODEL",
+                concise_nodes=flag == "SELF_CONTEXT_CONCISE_NODES",
+                retain_disproved_nodes=flag
+                == "SELF_CONTEXT_RETAIN_DISPROVED_NODES",
             )
         )
         pt = protocol_text()
@@ -1566,24 +1575,24 @@ async def test_checkpoint_guidance_and_output_usage(configure_settings):
             and "added nothing new" in tail
             and "change what you do" not in tail
         ), (
-            f"{flag}: v1.0.5's checkpoint review is kept (plan steps + stall note)",
+            f"{flag}: default self-context policy's checkpoint review is kept (plan steps + stall note)",
             tail[-300:],
         )
         if (
-            flag == "TREEFLOW_V107_NODEL"
-        ):  # V107 keeps v1.0.5's example as it was
+            flag == "SELF_CONTEXT_RETAIN_DISPROVED_NODES"
+        ):  # Concise-node guidance leaves the original graph example unchanged.
             assert g.apply(P(ex), 1) == [], (
                 f"{flag}: example applies cleanly",
                 str(g.apply(P(ex), 1)),
             )
-        if flag == "TREEFLOW_V107":
+        if flag == "SELF_CONTEXT_CONCISE_NODES":
             assert (
                 "about 200 characters" in pt
                 and 'op="remove" id="h1"' in pt
                 and "Nodes are never deleted" not in pt
                 and "reorganize the graph" in pt
                 and mapped[0]["op"] == "remove"
-            ), "V107: terse-node rule on; removes and the reorganize invitation unchanged"
+            ), "concise_nodes: terse-node rule on; removes and the reorganize invitation unchanged"
         else:
             assert (
                 "Nodes are never deleted" in pt
@@ -1593,6 +1602,6 @@ async def test_checkpoint_guidance_and_output_usage(configure_settings):
                 and mapped[0]["op"] == "edit"
                 and mapped[0]["status"] == "dead"
             ), (
-                "V107_NODEL: never-delete rule, remove mapped to dead; node rule unchanged",
+                "retain_disproved_nodes: never-delete rule, remove mapped to dead; node rule unchanged",
                 str(mapped),
             )

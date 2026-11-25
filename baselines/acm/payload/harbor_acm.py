@@ -70,23 +70,35 @@ QUERY_MEMORY_TOOL = {
     "type": "function",
     "function": {
         "name": "query_memory",
-        "description": """\
-Retrieve detailed information from a previously compressed summary. Each manage_context call \
-returns a summary prefixed with [summary_id: N] and saves the original messages to disk as \
-summary_{N}.json. This tool loads summary_{summary_id}.json and uses an LLM to extract \
-information matching your query from the original (uncompressed) content.
-
-DO NOT CALL THIS TOOL until at least one manage_context call has produced a summary_id.""",
+        "description": (
+            "Retrieve detailed information from a pre"
+            "viously compressed summary. Each manage_"
+            "context call returns a summary prefixed "
+            "with [summary_id: N] and saves the origi"
+            "nal messages to disk as summary_{N}.json"
+            ". This tool loads summary_{summary_id}.j"
+            "son and uses an LLM to extract informati"
+            "on matching your query from the original"
+            " (uncompressed) content.\n\nDO NOT CALL TH"
+            "IS TOOL until at least one manage_contex"
+            "t call has produced a summary_id."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
                 "summary_id": {
                     "type": "integer",
-                    "description": "The summary_id (as shown in the [summary_id: N] prefix of a prior manage_context summary) whose original content should be searched.",
+                    "description": (
+                        "The summary_id (as shown in the [summary"
+                        "_id: N] prefix of a prior manage_context"
+                        " summary) whose original content should "
+                        "be searched."
+                    ),
                 },
                 "query": {
                     "type": "string",
-                    "description": "What specific information to extract from the original messages of that summary.",
+                    "description": "What specific information to extract from "
+                    "the original messages of that summary.",
                 },
             },
             "required": ["summary_id", "query"],
@@ -144,22 +156,32 @@ sentences naming the concrete next step>
   the visible output starts directly with `<memory>` and ends with
   `</memory>`."""
 
-QUERY_MEMORY_PROMPT = """\
-Saved messages under summary_id={summary_id}:
-
-{history}
-
-Recall request — extract content relevant to: {query}
-
-Output format (strict):
-- Put any internal reasoning inside <think>...</think> — these will be stripped.
-- After </think>, write the recall as compact bullets only. No prose preamble. No restatement of the query. No address to the reader (no "the user", "the agent", "you").
-- Each bullet must carry concrete identifiers (docids, URLs, numbers, names) verbatim — never paraphrase numerical evidence.
-- Group into up to three sections (omit any that are empty):
-  - **Relevant findings:** facts that bear on the query, with supporting docids/URLs.
-  - **Dead ends:** queries / docids / hypotheses tried that produced nothing.
-  - **Open / unresolved:** most promising direction still to verify.
-- If nothing in the saved messages is relevant, output exactly: `(nothing relevant under summary_id={summary_id})`."""
+QUERY_MEMORY_PROMPT = (
+    "Saved messages under summary_id={summary"
+    "_id}:\n\n{history}\n\nRecall request — extra"
+    "ct content relevant to: {query}\n\nOutput "
+    "format (strict):\n- Put any internal reas"
+    "oning inside <think>...</think> — these "
+    "will be stripped.\n- After </think>, writ"
+    "e the recall as compact bullets only. No"
+    " prose preamble. No restatement of the q"
+    'uery. No address to the reader (no "the '
+    'user", "the agent", "you").\n- Each bulle'
+    "t must carry concrete identifiers (docid"
+    "s, URLs, numbers, names) verbatim — neve"
+    "r paraphrase numerical evidence.\n- Group"
+    " into up to three sections (omit any tha"
+    "t are empty):\n  - **Relevant findings:**"
+    " facts that bear on the query, with supp"
+    "orting docids/URLs.\n  - **Dead ends:** q"
+    "ueries / docids / hypotheses tried that "
+    "produced nothing.\n  - **Open / unresolve"
+    "d:** most promising direction still to v"
+    "erify.\n- If nothing in the saved message"
+    "s is relevant, output exactly: `(nothing"
+    " relevant under summary_id={summary_id})"
+    "`."
+)
 
 _SUMMARIZER_MAX_TOKENS = 4096
 _THINK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
@@ -171,7 +193,7 @@ def _strip_thinking(text: str) -> str:
 
 
 def _extract_memory(text: str) -> tuple[str, bool]:
-    """acm/src/runner.py: pull the <memory> block, falling back to the whole text."""
+    """Extract the memory block as in acm/src/runner.py."""
     match = _MEMORY_RE.search(text)
     if match:
         content = match.group(1).strip()
@@ -200,6 +222,8 @@ def parse_acm_actions(
     still work; memory actions carry ``tool``/``args`` and are routed inside the
     agent.
     """
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     from jinja2 import StrictUndefined, Template
 
     def _format_error(error: str, has_tool_calls: bool) -> FormatError:
@@ -221,7 +245,9 @@ def parse_acm_actions(
     tool_calls = response.choices[0].message.tool_calls or []
     if not tool_calls:
         raise _format_error(
-            "No tool calls found in the response. Every response MUST include at least one tool call.",
+            "No tool calls found in the response. Every "
+            "response MUST include at least one tool "
+            "call.",
             False,
         )
     actions = []
@@ -231,6 +257,9 @@ def parse_acm_actions(
             arguments = json.loads(tool_call.function.arguments or "{}")
         # Translate any native argument-decoder failure into FormatError.
         except Exception as error:  # noqa: BLE001
+            # Keep the native exception translation and implicit
+            # traceback contract.
+            # pylint: disable-next=raise-missing-from
             raise _format_error(
                 f"Error parsing tool call arguments: {error}.", True
             )
@@ -262,12 +291,13 @@ def parse_acm_actions(
         elif name == "query_memory":
             if "summary_id" not in arguments or "query" not in arguments:
                 raise _format_error(
-                    "query_memory requires both 'summary_id' and 'query' arguments.",
+                    "query_memory requires both 'summary_id' and "
+                    "'query' arguments.",
                     True,
                 )
             actions.append(
                 {
-                    "command": f"query_memory({arguments['summary_id']})",
+                    "command": f"query_memory({arguments["summary_id"]})",
                     "tool": name,
                     "args": arguments,
                     "tool_call_id": tool_call.id,
@@ -275,7 +305,14 @@ def parse_acm_actions(
             )
         else:
             raise _format_error(
-                f"Unknown tool '{name}'. Available tools: bash, manage_context, query_memory.",
+                f"Unknown "
+                f"tool "
+                f"'{name}'. "
+                f"Available "
+                f"tools: "
+                f"bash, "
+                f"manage_context, "
+                f"query_memory.",
                 True,
             )
     return actions
@@ -284,7 +321,7 @@ def parse_acm_actions(
 def _conversation_text(messages: list[dict[str, Any]]) -> str:
     """Render archived messages for the ACM summarizer."""
     return "\n\n".join(
-        f"[{message.get('role', '?')}] {message.get('content', '') or ''}"
+        f"[{message.get("role", "?")}] {message.get("content", "") or ""}"
         for message in messages
     )
 
@@ -306,7 +343,10 @@ class AcmModel(LitellmModel):
                 **(self.config.model_kwargs | kwargs),
             )
         except litellm.exceptions.AuthenticationError as e:
-            e.message += " You can permanently set your API key with `mini-extra config set KEY VALUE`."
+            e.message += (
+                " You can permanently set your API key with "
+                "`mini-extra config set KEY VALUE`."
+            )
             raise
 
     def _parse_actions(self, response: Any) -> list[dict[str, Any]]:
@@ -332,7 +372,7 @@ class AcmConfig(BaseModel):
     api_key: str = ""
     max_tokens: int = _SUMMARIZER_MAX_TOKENS
     summary_dir: str = "/tmp/acm-summaries"
-    """Where manage_context archives the original messages for query_memory to read back."""
+    """Archive directory for manage_context and query_memory."""
     timeout: float = 600.0
     connect_timeout: float = 15.0
 
@@ -425,7 +465,14 @@ class AcmAgent(HookedAgent):
         if self._client is None:
             with self._lock:
                 if self._client is None:
+                    # Load optional native dependencies
+                    # only when this runtime path is used.
+                    # pylint: disable-next=import-outside-toplevel
                     import httpx
+
+                    # Load optional native dependencies
+                    # only when this runtime path is used.
+                    # pylint: disable-next=import-outside-toplevel
                     from openai import OpenAI
 
                     api_base = (
@@ -459,6 +506,8 @@ class AcmAgent(HookedAgent):
 
     # -- manage_context
 
+    # Keep the native callback signature, including unused parameters.
+    # pylint: disable-next=unused-argument
     def _handle_manage_context(self, action: dict) -> dict:
         """Archive the completed message range and return its summary.
 
@@ -472,7 +521,8 @@ class AcmAgent(HookedAgent):
         start, end = self._boundary, assistant_pos
         if end <= start:
             return _tool_result(
-                "Error: nothing to compress. There are no messages between your "
+                "Error: nothing to compress. There are no "
+                "messages between your "
                 "previous manage_context call and this one."
             )
         if not self._range_is_pairable(start, end):
@@ -482,7 +532,8 @@ class AcmAgent(HookedAgent):
             # like the method.
             self._acm_stats["failures"] += 1
             return _tool_result(
-                "Error: manage_context could not compress a clean message range."
+                "Error: manage_context could not compress a "
+                "clean message range."
             )
 
         conversation = _conversation_text(self.messages[start:end])
@@ -496,6 +547,9 @@ class AcmAgent(HookedAgent):
             )
             summary, parse_ok = _extract_memory(_strip_thinking(raw))
         # Return a native tool error without discarding history on failure.
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception as e:  # noqa: BLE001
             self._acm_stats["failures"] += 1
             self.logger.warning(f"manage_context summariser failed: {e}")
@@ -505,7 +559,8 @@ class AcmAgent(HookedAgent):
         if not summary:
             self._acm_stats["failures"] += 1
             return _tool_result(
-                "Error: manage_context produced an empty summary; nothing was compressed."
+                "Error: manage_context produced an empty "
+                "summary; nothing was compressed."
             )
         if not parse_ok:
             self._acm_stats["parse_failures"] += 1
@@ -520,6 +575,9 @@ class AcmAgent(HookedAgent):
                 )
             )
         # Return a native tool error without discarding history on failure.
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception as e:  # noqa: BLE001
             self._acm_stats["failures"] += 1
             self.logger.warning(
@@ -576,7 +634,12 @@ class AcmAgent(HookedAgent):
         )
         if not archive.exists():
             return _tool_result(
-                f"Error: no summary_{summary_id}.json; call manage_context first."
+                f"Error: "
+                f"no "
+                f"summary_{summary_id}.json; "
+                f"call "
+                f"manage_context "
+                f"first."
             )
         try:
             messages = json.loads(archive.read_text())
@@ -588,6 +651,9 @@ class AcmAgent(HookedAgent):
             )
             result = _strip_thinking(raw).strip()
         # Return a native tool error on archive or summary-transport failure.
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception as e:  # noqa: BLE001
             self._acm_stats["failures"] += 1
             self.logger.warning(f"query_memory failed: {e}")

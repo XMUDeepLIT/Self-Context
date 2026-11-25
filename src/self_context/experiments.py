@@ -39,7 +39,7 @@ ABLATIONS = {
     "flat-xml": "Without both modules (XML control)",
 }
 PROXY_MODES = {
-    "self-context": "treeflow3",
+    "self-context": "self_context",
     "vanilla": "passthrough",
     "sla": "sla",
     "flat-xml": "flat_xml",

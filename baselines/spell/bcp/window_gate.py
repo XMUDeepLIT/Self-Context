@@ -34,7 +34,7 @@ one overflowing call per overflowing episode.
 Every forwarded call carries the configured x-router-priority (see --priority).
 
     python window_gate.py --port 8496 [--window 131072] [--upstream
-http://10.252.60.31:8700/v1]
+http://127.0.0.1:8700/v1]
 """
 
 import argparse
@@ -83,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # BaseHTTPRequestHandler dispatch requires this exact method name.
+    # pylint: disable-next=invalid-name
     def do_GET(self) -> None:
         """Serve gate health and counters without model requests."""
         if self.path.startswith("/health"):
@@ -90,6 +92,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, b'{"error":"not found"}')
 
+    # BaseHTTPRequestHandler dispatch requires this exact method name.
+    # pylint: disable-next=invalid-name
     def do_POST(self) -> None:
         """Enforce the window from actual upstream prompt usage."""
         n = int(self.headers.get("Content-Length") or 0)
@@ -115,6 +119,9 @@ class Handler(BaseHTTPRequestHandler):
             r = conn.getresponse()
             status, content = r.status, r.read()
             conn.close()
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception as exc:  # noqa: BLE001 - surface as 502: the driver treats it as infra
             bump("upstream_errors")
             self._send(
@@ -122,7 +129,11 @@ class Handler(BaseHTTPRequestHandler):
                 json.dumps(
                     {
                         "error": {
-                            "message": f"window_gate: upstream failed: {type(exc).__name__}: {exc}",
+                            "message": f"window_gate: "
+                            f"upstream "
+                            f"failed: "
+                            f"{type(exc).__name__}: "
+                            f"{exc}",
                             "type": "upstream_error",
                         }
                     }
@@ -143,7 +154,9 @@ class Handler(BaseHTTPRequestHandler):
             if err is not None:
                 bump("rejected_oversize")
                 print(
-                    f"{time.strftime('%m-%d %H:%M:%S')} oversize: {err['message'][:150]}",
+                    f"{time.strftime("%m-%d %H:%M:%S")} "
+                    f"oversize: "
+                    f"{err["message"][:150]}",
                     flush=True,
                 )
                 self._send(400, json.dumps(err).encode())
@@ -167,7 +180,11 @@ def main() -> None:
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     srv.daemon_threads = True
     print(
-        f"{time.strftime('%m-%d %H:%M:%S')} window_gate on {a.host}:{a.port} {CFG}",
+        f"{time.strftime("%m-%d %H:%M:%S")} "
+        f"window_gate "
+        f"on "
+        f"{a.host}:{a.port} "
+        f"{CFG}",
         flush=True,
     )
     srv.serve_forever()

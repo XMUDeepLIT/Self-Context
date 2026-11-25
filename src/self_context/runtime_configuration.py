@@ -2,9 +2,39 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
-from treeflow.proxy.settings import ContextProfile, ContextSettings
+from self_context.engine.proxy.settings import ContextProfile, ContextSettings
+
+_GATEWAY_ENVIRONMENT = {
+    "SELF_CONTEXT_UPSTREAM",
+    "SELF_CONTEXT_UPSTREAM_MODEL",
+    "SELF_CONTEXT_UPSTREAM_KEY",
+    "SELF_CONTEXT_UPSTREAM_TIMEOUT",
+    "SELF_CONTEXT_UPSTREAM_EXTRA",
+    "SELF_CONTEXT_MODE",
+    "SELF_CONTEXT_BUDGET",
+    "SELF_CONTEXT_TRACE",
+    "SELF_CONTEXT_AUDIT_DIR",
+    "SELF_CONTEXT_SESSION_FILE",
+    "SELF_CONTEXT_SESSION_SNAPSHOT_INTERVAL",
+}
+
+
+def clean_launch_environment(environ: Mapping[str, str]) -> dict[str, str]:
+    """Remove inherited engine policy without dropping baseline resources.
+
+    The public package and baseline resource settings share a prefix with the
+    engine. Remove the typed policy keys rather than the entire prefix, so
+    tokenizer roots, runtime interpreters and supplied source paths survive.
+    """
+    policy_keys = set(ContextSettings().to_environment()) | _GATEWAY_ENVIRONMENT
+    return {
+        key: value
+        for key, value in environ.items()
+        if key not in policy_keys and not key.startswith("REACT_")
+    }
 
 
 @dataclass(frozen=True)
@@ -42,30 +72,30 @@ class MethodProfile:
                 REACT_RTO_INIT=timeout,
                 REACT_RTO_MIN=timeout,
                 REACT_RTO_MAX=timeout,
-                TREEFLOW_UPSTREAM_TIMEOUT=timeout,
+                SELF_CONTEXT_UPSTREAM_TIMEOUT=timeout,
             )
         return environment
 
 
 METHOD_PROFILES = {
     "self-context": MethodProfile(
-        "treeflow3", ContextProfile.SELF_CONTEXT, 21600, 64
+        "self_context", ContextProfile.SELF_CONTEXT, 21600, 64
     ),
     "graph-only": MethodProfile(
-        "treeflow3", ContextProfile.GRAPH_ONLY, 21600, 64
+        "self_context", ContextProfile.GRAPH_ONLY, 21600, 64
     ),
     "fold-only": MethodProfile(
-        "treeflow3", ContextProfile.FOLD_ONLY, 21600, 64
+        "self_context", ContextProfile.FOLD_ONLY, 21600, 64
     ),
     "flat-xml": MethodProfile("flat_xml", ContextProfile.FLAT_XML),
     "vanilla": MethodProfile("passthrough"),
     "sla": MethodProfile("sla"),
-    "acm": MethodProfile("treeflow3"),
-    "spell": MethodProfile("treeflow3"),
-    "clm": MethodProfile("treeflow3"),
-    "context-folding": MethodProfile("treeflow3"),
-    "self-compacting": MethodProfile("treeflow3"),
-    "mem1": MethodProfile("treeflow3"),
+    "acm": MethodProfile("self_context"),
+    "spell": MethodProfile("self_context"),
+    "clm": MethodProfile("self_context"),
+    "context-folding": MethodProfile("self_context"),
+    "self-compacting": MethodProfile("self_context"),
+    "mem1": MethodProfile("self_context"),
 }
 
 

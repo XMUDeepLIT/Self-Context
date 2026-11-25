@@ -2,16 +2,23 @@
 
 ## Core configuration
 
-Set these flags before importing the context core:
+Prefer a named `ContextProfile` selected by `self-context-gateway --method` or
+`self-context run --method`. `ContextSettings.for_profile(...)` is the typed
+Python API in `self_context.engine.proxy.settings`. Configuration is scoped to
+an app/request rather than mutated as algorithm state.
 
 | Setting | Behavior |
 |---|---|
-| `TREEFLOW_SELF=1` | Enable model-controlled context management. |
-| `TREEFLOW_V105=1` | Enable event-checkpoint handling in self mode and the repeat-action guard. |
-| `TREEFLOW_EVENT_CKPT=1` | Include stall guidance at event checkpoints. |
-| `TREEFLOW_BUDGET=0` | Disable fixed-budget graph/history trimming. |
+| `SELF_CONTEXT_PROFILE=self_context` | Full model-controlled graph and history policy. |
+| `SELF_CONTEXT_PROFILE=graph_only` | Graph operations only. |
+| `SELF_CONTEXT_PROFILE=fold_only` | Fold/unfold history operations only. |
+| `SELF_CONTEXT_CHECKPOINTS=1` | Enable Self-Context checkpoint handling. |
+| `SELF_CONTEXT_BLOCK_REPEATS=1` | Enable the repeat-action guard. |
+| `SELF_CONTEXT_BUDGET=0` | Disable fixed-budget graph/history trimming. |
 
-Use `TREEFLOW_MODE=treeflow3` for the gateway configuration in [gateway](gateway.md).
+Use `SELF_CONTEXT_MODE=self_context` for the full gateway policy. Profile defaults
+already select the release behavior; independent semantic settings are for
+explicit experiments, not required onboarding flags. See [ablations](ablations.md).
 
 ## Output records
 
@@ -19,11 +26,11 @@ Give each run its own recording paths:
 
 | Record | Configuration | Contents |
 |---|---|---|
-| Turn summary | `TREEFLOW_TRACE` | Session matches, operation counts, token totals, shortened previews |
-| Full trace | `TREEFLOW_TRACE_FULL` | Incoming message deltas, upstream bodies and responses, returned action, graph state, folded turn IDs |
-| Wire records | `TREEFLOW_AUDIT_DIR` | Harness requests/responses and provider HTTP attempts, including failures |
+| Turn summary | `SELF_CONTEXT_TRACE` | Session matches, operation counts, token totals, shortened previews |
+| Full trace | `SELF_CONTEXT_TRACE_FULL` | Incoming message deltas, upstream bodies and responses, returned action, graph state, folded turn IDs |
+| Wire records | `SELF_CONTEXT_AUDIT_DIR` | Harness requests/responses and provider HTTP attempts, including failures |
 
-`TREEFLOW_TRACE_FULL` takes a gzip JSONL file path. Enable wire recording
+`SELF_CONTEXT_TRACE_FULL` takes a gzip JSONL file path. Enable wire recording
 separately to retain whole requests when a harness rewrites earlier history.
 Keep harness artifacts alongside proxy logs: actor transcripts, tool outputs,
 verifier stdout/stderr, rewards, exit status, and failure reasons. The harness

@@ -20,6 +20,24 @@ def main(argv=None):
     """Dispatch resource preparation, experiment planning, and run commands."""
     parser = argparse.ArgumentParser(prog="self-context")
     sub = parser.add_subparsers(dest="command", required=True)
+    doctor = sub.add_parser(
+        "doctor",
+        help="Read-only local readiness checklist (offline by default)",
+    )
+    doctor.add_argument("--benchmark", choices=BENCHMARKS)
+    doctor.add_argument("--model", choices=MODELS, default="qwen36")
+    doctor.add_argument(
+        "--method", choices=METHODS | ABLATIONS, default="self-context"
+    )
+    doctor.add_argument("--root", type=Path)
+    doctor.add_argument(
+        "--live",
+        action="store_true",
+        help="Allow a gateway TCP check; never calls paid models",
+    )
+    doctor.add_argument(
+        "--json", action="store_true", help="Emit checklist as JSON"
+    )
     plan = sub.add_parser(
         "matrix", help="Print the paper's complete experiment matrix"
     )
@@ -48,6 +66,24 @@ def main(argv=None):
     run.add_argument("--root", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "doctor":
+            # Keep planning/help independent of optional doctor machinery.
+            # pylint: disable-next=import-outside-toplevel
+            from .doctor import diagnose, format_checklist
+
+            report = diagnose(
+                benchmark=args.benchmark,
+                model=args.model,
+                method=args.method,
+                root=args.root,
+                live=args.live,
+            )
+            print(
+                json.dumps(report, indent=2)
+                if args.json
+                else format_checklist(report)
+            )
+            return 1 if report["status"] == "FAIL" else 0
         if args.command == "matrix":
             report = [
                 run.to_dict() for run in matrix(args.kind, tuple(args.seeds))

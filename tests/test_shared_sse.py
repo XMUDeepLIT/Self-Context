@@ -1,25 +1,23 @@
 """Shared framing, choice assembly, and mutable-capture cache contracts."""
 
-# Tests deliberately exercise the legacy module's private compatibility hooks.
+# Tests exercise shared stream framing and factory-owned gateway state.
 # pylint: disable=protected-access
 
 import asyncio
 import hashlib
 import json
-from contextlib import asynccontextmanager
 from copy import deepcopy
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from self_context.engine.proxy.adapters import parse_openai_request
+from self_context.engine.proxy.sse import assemble_sse
+from self_context.gateway import GatewayConfig, create_app
 from self_context.providers import sse, stream_record
 from self_context.providers.checkpoint import SessionCheckpoint
 from self_context.providers.stream_record import StreamEvidence
-from treeflow.proxy import app as legacy_app
-from treeflow.proxy.adapters import parse_openai_request
-from treeflow.proxy.session import SessionStore
-from treeflow.proxy.sse import assemble_sse
 
 OPENAI = {
     "id": "id-café",
@@ -82,45 +80,26 @@ def frame(value):
 
 # Digests captured from the pre-refactor encoders, not from the shared encoder.
 @pytest.mark.parametrize(
-    "wire,legacy,expected",
+    "wire,expected",
     [
         (
             "openai",
-            False,
             "034e4d0bbf8522cffd5765f8504fba5dcf0940c294c662abab8be00515c5d3eb",
         ),
         (
-            "openai",
-            True,
-            "d7e48b0c279558e136f69df063f51a01c6e0598fbe63a82a9fd63e1dc7a6e90d",
-        ),
-        (
             "anthropic",
-            False,
             "2c475d8b38bbafec49f1a7b7b64d4990e7025050e4c54042efcce65d5cc2579f",
-        ),
-        (
-            "anthropic",
-            True,
-            "d48b6732c0ecd8c6214f9769152169c1014da9c4d9b35a8e1b8ef97fe151059f",
         ),
     ],
 )
-def test_buffered_wire_bytes_match_original_encoders(wire, legacy, expected):
+def test_buffered_wire_bytes_match_original_encoders(wire, expected):
     payload = OPENAI if wire == "openai" else ANTHROPIC
     encoder = sse.openai_stream if wire == "openai" else sse.anthropic_stream
-    kwargs = {"legacy": legacy}
-    if wire == "openai" and not legacy:
+    kwargs = {}
+    if wire == "openai":
         kwargs["include_usage"] = True
     actual = asyncio.run(collect(encoder(payload, **kwargs)))
     assert hashlib.sha256(actual.encode()).hexdigest() == expected
-    if legacy:
-        adapter = (
-            legacy_app._openai_stream
-            if wire == "openai"
-            else legacy_app._anthropic_stream
-        )
-        assert asyncio.run(collect(adapter(payload))) == actual
 
 
 def test_native_metadata_thinking_signatures_and_opaque_blocks_survive():
@@ -241,88 +220,64 @@ def test_evidence_result_reuses_parse_and_invalidates_on_byte_changes(
     assert len(calls) == 3
 
 
-def test_legacy_relay_keeps_runtime_monkeypatches_and_provider_bytes(
-    monkeypatch,
-):
+def test_gateway_relay_preserves_provider_bytes(tmp_path):
     wire = (
-        frame(
-            {
-                "choices": [
-                    {"index": 1, "delta": {"content": "wrong"}},
-                    {"index": 0, "delta": {"content": "café"}},
-                ]
-            }
-        )
+        frame({"choices": [{"index": 0, "delta": {"content": "café"}}]})
         + b"data: [DONE]\n\n"
     )
-    store = SessionStore()
-    rows = []
-    closed = []
+    requests = []
 
-    @asynccontextmanager
-    async def stream_raw(body):
-        assert body["model"] == "real-model"
-        response = httpx.Response(200, content=wire)
-        try:
-            yield response
-        finally:
-            await response.aclose()
-            closed.append(True)
+    def provider(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(
+            200, content=wire, headers={"content-type": "text/event-stream"}
+        )
 
-    monkeypatch.setattr(
-        legacy_app,
-        "UPSTREAM",
-        SimpleNamespace(model="real-model", stream_raw=stream_raw),
+    app = create_app(
+        GatewayConfig(
+            model="real-model",
+            default_mode="passthrough",
+            trace_path=str(tmp_path / "trace.jsonl"),
+        ),
+        transport=httpx.MockTransport(provider),
     )
-    monkeypatch.setattr(legacy_app, "STORE", store)
-    monkeypatch.setattr(
-        legacy_app, "RECORDER", SimpleNamespace(turn=rows.append)
-    )
-    req = parse_openai_request(
-        {"model": "m", "messages": [{"role": "user", "content": "hi"}]}
-    )
-    req.mode = "passthrough"
 
     async def scenario():
-        response = await legacy_app._passthrough_stream(req, req.raw_body)
-        return b"".join([chunk async for chunk in response.body_iterator])
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://local"
+            ) as client:
+                response = await client.post(
+                    "/v1/chat/completions",
+                    json={
+                        "model": "m",
+                        "stream": True,
+                        "messages": [{"role": "user", "content": "hi"}],
+                    },
+                )
+                assert response.content == wire
+            assert len(app.state.store.active_sessions()) == 1
 
-    # Pass the native body explicitly, as the route does.
-    req.raw_body = {"model": "m"}
-    assert asyncio.run(scenario()) == wire
-    assert len(rows) == len(closed) == 1
-    assert len(store.active_sessions()) == 1
+    asyncio.run(scenario())
+    assert requests[0]["model"] == "real-model"
 
 
-def test_legacy_checkpoint_uses_runtime_store_and_shared_class(
-    monkeypatch, tmp_path
-):
-    store = SessionStore()
-    monkeypatch.setattr(legacy_app, "STORE", store)
-    monkeypatch.setattr(
-        legacy_app, "_SESS_FILE", str(tmp_path / "sessions.pkl")
+def test_gateway_checkpoint_owns_runtime_store(tmp_path):
+    app = create_app(
+        GatewayConfig(session_file=str(tmp_path / "sessions.pkl")),
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={})
+        ),
     )
-    # Lifespan resources use the same replaceable globals as requests.
-    closed = []
-
-    async def aclose():
-        closed.append(True)
-
-    monkeypatch.setattr(legacy_app, "UPSTREAM", SimpleNamespace(aclose=aclose))
-    previous = getattr(legacy_app.app.state, "checkpoint", None)
+    checkpoint = app.state.checkpoint
+    assert isinstance(checkpoint, SessionCheckpoint)
+    assert checkpoint.store is app.state.store
 
     async def scenario():
-        async with legacy_app.app.router.lifespan_context(legacy_app.app):
-            checkpoint = legacy_app.app.state.checkpoint
-            assert isinstance(checkpoint, SessionCheckpoint)
-            assert checkpoint.store is store
+        async with app.router.lifespan_context(app):
             assert checkpoint.is_owner()
         assert checkpoint.task is None
         assert checkpoint.saved == 1
 
-    try:
-        asyncio.run(scenario())
-    finally:
-        legacy_app.app.state.checkpoint = previous
-    assert closed == [True]
+    asyncio.run(scenario())
     assert (tmp_path / "sessions.pkl").exists()

@@ -1,4 +1,4 @@
-"""Entry points share context-mode and checkpoint policy implementations."""
+"""The gateway shares mode policy and checkpoint ownership with the engine."""
 
 import asyncio
 from contextlib import nullcontext
@@ -6,56 +6,63 @@ from contextlib import nullcontext
 import pytest
 
 from self_context import gateway
+from self_context.engine.proxy.checkpoint import (
+    SessionCheckpoint as SharedCheckpoint,
+)
+from self_context.engine.proxy.ptypes import pick_mode
 from self_context.providers.checkpoint import SessionCheckpoint
-from treeflow.proxy import app as legacy
-from treeflow.proxy.checkpoint import SessionCheckpoint as SharedCheckpoint
-from treeflow.proxy.ptypes import pick_mode
 
 
 @pytest.mark.parametrize(
     ("model", "header", "default", "expected"),
     [
-        ("model", None, "treeflow3", ("model", "treeflow3")),
-        ("model", None, "invalid", ("model", "treeflow2")),
-        ("model", " flat_xml ", "treeflow3", ("model", "flat_xml")),
-        ("model+sla", "treeflow3", "flat_xml", ("model", "sla")),
-        ("model+unknown", "sla", "treeflow3", ("model", "sla")),
-        ("model", "invalid", "treeflow3", ("model", "treeflow3")),
+        ("model", None, "self_context", ("model", "self_context")),
+        ("model", None, "invalid", ("model", "self_context")),
+        ("model", " flat_xml ", "self_context", ("model", "flat_xml")),
+        ("model+sla", "self_context", "flat_xml", ("model", "sla")),
+        ("model+unknown", "sla", "self_context", ("model", "sla")),
+        ("model", "invalid", "self_context", ("model", "self_context")),
         (
-            "namespace+model+treeflow3",
+            "namespace+model+self_context",
             "sla",
             "flat_xml",
-            ("namespace+model", "treeflow3"),
+            ("namespace+model", "self_context"),
+        ),
+        (
+            "namespace+model+self-context",
+            "sla",
+            "flat_xml",
+            ("namespace+model", "self_context"),
         ),
     ],
 )
-def test_both_entrypoints_resolve_modes_with_one_policy(
-    monkeypatch, model, header, default, expected
+def test_gateway_resolves_modes_with_shared_engine_policy(
+    model, header, default, expected
 ):
-    monkeypatch.setattr(legacy, "DEFAULT_MODE", default)
     assert gateway.pick_mode is pick_mode
     assert pick_mode(model, header, default) == expected
-    assert legacy._pick_mode(model, header) == expected
 
 
 def test_checkpoint_ownership_policy_has_one_implementation():
     assert SessionCheckpoint is SharedCheckpoint
-    assert legacy.SessionCheckpoint is SharedCheckpoint
+    assert gateway.SessionCheckpoint is SharedCheckpoint
 
 
 @pytest.mark.parametrize("failure", [None, "start", "stop"])
-def test_legacy_lifespan_closes_upstream_when_checkpoint_fails(
-    monkeypatch, failure
+@pytest.mark.parametrize("owned", [True, False])
+def test_gateway_lifespan_closes_only_owned_backend_when_checkpoint_fails(
+    monkeypatch, failure, owned
 ):
     calls = []
     store = object()
 
     class Checkpoint:
 
-        def __init__(self, actual_store, bindings, path):
+        def __init__(self, actual_store, bindings, path, interval):
             assert actual_store is store
             assert bindings == {}
             assert path == "run-owned-checkpoint"
+            assert interval == 60
 
         async def start(self):
             calls.append("start")
@@ -67,26 +74,31 @@ def test_legacy_lifespan_closes_upstream_when_checkpoint_fails(
             if failure == "stop":
                 raise RuntimeError("stop")
 
-    class Upstream:
+    class Backend:
 
         async def aclose(self):
             calls.append("close")
 
+    backend = Backend()
+    monkeypatch.setattr(gateway, "SessionStore", lambda: store)
+    monkeypatch.setattr(gateway, "SessionCheckpoint", Checkpoint)
+    monkeypatch.setattr(gateway, "OpenAIBackend", lambda **unused: backend)
+    app = gateway.create_app(
+        gateway.GatewayConfig(session_file="run-owned-checkpoint"),
+        backend=None if owned else backend,
+    )
+
     async def exercise():
-        async with legacy._lifespan(legacy.app):
+        async with app.router.lifespan_context(app):
             calls.append("serving")
 
-    monkeypatch.setattr(legacy, "STORE", store)
-    monkeypatch.setattr(legacy, "_SESS_FILE", "run-owned-checkpoint")
-    monkeypatch.setattr(legacy, "SessionCheckpoint", Checkpoint)
-    monkeypatch.setattr(legacy, "UPSTREAM", Upstream())
     expected = (
         pytest.raises(RuntimeError, match=failure) if failure else nullcontext()
     )
     with expected:
         asyncio.run(exercise())
     assert calls == (
-        ["start", "stop", "close"]
+        ["start", "stop"]
         if failure == "start"
-        else ["start", "serving", "stop", "close"]
-    )
+        else ["start", "serving", "stop"]
+    ) + (["close"] if owned else [])

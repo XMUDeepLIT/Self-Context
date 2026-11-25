@@ -124,15 +124,23 @@ Tone.
 Terse, declarative, no hedging. One claim per sentence. Do not pad."""
 
 # Adapted from the FrontierSWE Worker prompt (Appendix E).
-WORKER_PROMPT = """
-
-[RESEARCH WORKER]
-You are a research worker. You receive one proposal from an advisor and pursue its goal with \
-your tools. First reconcile the proposal with the evidence you can see: preserve what is \
-established, fix an invalid premise when necessary. Implement one coherent job per trial. If \
-the proposal is impossible, do the closest valid equivalent; do not substitute an unrelated \
-approach. Your earlier trials are not shown beyond the local feedback below -- SLA keeps the \
-record and the advisor has summarised it. Reply exactly in the format required above."""
+WORKER_PROMPT = (
+    "\n\n[RESEARCH WORKER]\nYou are a research w"
+    "orker. You receive one proposal from an "
+    "advisor and pursue its goal with your to"
+    "ols. First reconcile the proposal with t"
+    "he evidence you can see: preserve what i"
+    "s established, fix an invalid premise wh"
+    "en necessary. Implement one coherent job"
+    " per trial. If the proposal is impossibl"
+    "e, do the closest valid equivalent; do n"
+    "ot substitute an unrelated approach. You"
+    "r earlier trials are not shown beyond th"
+    "e local feedback below -- SLA keeps the "
+    "record and the advisor has summarised it"
+    ". Reply exactly in the format required a"
+    "bove."
+)
 
 
 def _text(content) -> str:
@@ -148,7 +156,7 @@ def action_line(a: dict) -> str:
     calls = a.get("tool_calls") or []
     if calls:
         fn = (calls[0] or {}).get("function") or {}
-        return f"{fn.get('name', '')} {fn.get('arguments', '')}"
+        return f"{fn.get("name", "")} {fn.get("arguments", "")}"
     lines = [
         ln for ln in (a.get("content") or "").strip().splitlines() if ln.strip()
     ]
@@ -204,7 +212,12 @@ def frontier_context(
             outcome = outcome[:OUTCOME_CHARS] + f" ... [{len(outcome):,} chars]"
         rep = worker_report(t[0])
         groups.setdefault(regimes.get(k, "unassigned"), []).append(
-            f"  trial {k} [{status}]: {' '.join(action_line(t[0]).split())[:200]}\n"
+            f" "
+            f" "
+            f"trial "
+            f"{k} "
+            f"[{status}]: "
+            f"{" ".join(action_line(t[0]).split())[:200]}\n"
             + (f"    worker report: {rep}\n" if rep else "")
             + f"    outcome: {outcome}"
         )
@@ -217,7 +230,7 @@ def frontier_context(
     )
     n = sum(len(v) for v in groups.values())
     return (
-        f"GLOBAL BEST / LAST STATE:\n{state or '(none yet -- first epoch)'}\n\n"
+        f"GLOBAL BEST / LAST STATE:\n{state or "(none yet -- first epoch)"}\n\n"
         f"RESEARCH LEDGER ({n} trials, grouped by regime):\n{ledger}"
     )
 
@@ -275,12 +288,13 @@ def worker_messages(
     else:
         out.insert(0, {"role": "system", "content": WORKER_PROMPT.strip()})
     assign = (
-        f"\n\n--- ASSIGNMENT FROM THE ADVISOR ---\nREGIME: {plan.get('regime', '')}\n"
-        f"PROPOSAL: {plan.get('proposal', '')}\n\nRETAINED CANDIDATE / STATE: "
-        f"{plan.get('state') or 'none yet'}"
+        f"\n\n--- ASSIGNMENT FROM THE "
+        f"ADVISOR ---\nREGIME: {plan.get("regime", "")}\n"
+        f"PROPOSAL: {plan.get("proposal", "")}\n\nRETAINED CANDIDATE / STATE: "
+        f"{plan.get("state") or "none yet"}"
     )
     if plan.get("directives"):
-        assign += f"\n\nDIRECTIVES:\n{plan['directives']}"
+        assign += f"\n\nDIRECTIVES:\n{plan["directives"]}"
     for m in reversed(out):
         if m.get("role") == "user":
             m["content"] = _text(m.get("content")) + assign

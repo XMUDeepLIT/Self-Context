@@ -51,7 +51,7 @@ def for_run(
         {
             "PYTHONPATH": os.pathsep.join([str(folder), env["PYTHONPATH"]]),
             "PYTHONDONTWRITEBYTECODE": "1",
-            "SELF_CONTEXT_TREE_FLOW": str(site.root),
+            "SELF_CONTEXT_ENGINE": str(site.root),
             "SELF_CONTEXT_PYTHON": sys.executable,
             "SELF_CONTEXT_TASKS830_JSONL": str(
                 site.data_dir / "bcp/build/tasks830.jsonl"
@@ -65,7 +65,7 @@ def for_run(
             "FOLD_ENDPOINT": actor_base,
             "MODEL_BASE_URL": actor_base,
             "MODEL_API_KEY": site.api_key,
-            "TREEFLOW_UPSTREAM_URL": (
+            "SELF_CONTEXT_UPSTREAM_URL": (
                 Listener(gate_port).local_api_url
                 if experiment.benchmark == "bcp"
                 else site.model_base_url
@@ -83,7 +83,7 @@ def for_run(
         experiment.benchmark == "bcp"
         and experiment.method not in settings.PROXY_METHODS
     ):
-        env["TREEFLOW_MODE"] = "passthrough"
+        env["SELF_CONTEXT_MODE"] = "passthrough"
     if experiment.method == "clm":
         env["CLM_EDIT_GATE"] = "shrink"
         if os.environ.get("SELF_CONTEXT_CLM_PATH"):

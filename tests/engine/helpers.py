@@ -5,7 +5,7 @@ import contextlib
 import functools
 from collections.abc import Awaitable, Callable
 
-from treeflow.proxy.settings import ContextSettings, use_settings
+from self_context.engine.proxy.settings import ContextSettings, use_settings
 
 
 def run_async(function: Callable[..., Awaitable[None]]) -> Callable[..., None]:

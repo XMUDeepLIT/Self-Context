@@ -1,30 +1,28 @@
 """Check that local ASGI requests retain full actor and provider payloads."""
 
 import asyncio
-import importlib
 import json
 from dataclasses import replace
 
 import httpx
 import pytest
 
-from self_context.traces import check_full_trace, read_jsonl
-from treeflow.proxy.record import Recorder
-from treeflow.proxy.session import SessionStore
-from treeflow.proxy.settings import (
+from self_context.engine.proxy.settings import (
     ContextProfile,
     ContextSettings,
     DeliverySettings,
     RuntimeSettings,
 )
-from treeflow.proxy.upstream import MockUpstream
+from self_context.engine.proxy.upstream import MockUpstream
+from self_context.gateway import GatewayConfig, create_app
+from self_context.traces import check_full_trace, read_jsonl
 
 
 @pytest.fixture
 def recording_proxy(tmp_path, monkeypatch):
     """Configure an in-process proxy with a recorded mock provider."""
-    proxy = importlib.import_module("treeflow.proxy.app")
     upstream = MockUpstream()
+    upstream.protocol = "openai"
     original_chat = upstream.chat
 
     async def recorded_mock(messages, **kwargs):
@@ -52,12 +50,6 @@ def recording_proxy(tmp_path, monkeypatch):
         return reply
 
     monkeypatch.setattr(upstream, "chat", recorded_mock)
-    monkeypatch.setattr(proxy, "UPSTREAM", upstream)
-    monkeypatch.setattr(proxy, "STORE", SessionStore())
-    monkeypatch.setattr(
-        proxy, "RECORDER", Recorder(str(tmp_path / "trace.jsonl"))
-    )
-    monkeypatch.setattr(proxy, "AUDIT_DIR", str(tmp_path / "wire"))
     settings = replace(
         ContextSettings.for_profile(ContextProfile.SELF_CONTEXT),
         delivery=DeliverySettings(enabled=False),
@@ -65,15 +57,21 @@ def recording_proxy(tmp_path, monkeypatch):
             full_trace_path=str(tmp_path / "trace.full.jsonl.gz")
         ),
     )
-    monkeypatch.setattr(proxy.app.state, "context_settings", settings)
-    return proxy.app
+    return create_app(
+        GatewayConfig(
+            context_settings=settings,
+            trace_path=str(tmp_path / "trace.jsonl"),
+            audit_dir=str(tmp_path / "wire"),
+        ),
+        backend=upstream,
+    )
 
 
 def test_proxy_writes_complete_payloads_in_local_asgi_roundtrip(
     tmp_path, recording_proxy
 ):
     body = {
-        "model": "Qwen3.8-27B+treeflow3",
+        "model": "Qwen3.8-27B+self_context",
         "stream": False,
         "messages": [
             {
@@ -119,7 +117,7 @@ def test_proxy_writes_complete_payloads_in_local_asgi_roundtrip(
     assert report["upstream_calls"] >= 1
     full = next(iter(read_jsonl(tmp_path / "trace.full.jsonl.gz")))
     assert full["graph_nodes"]
-    audit = json.loads((tmp_path / "wire/audit.jsonl").read_text())
+    audit = list(read_jsonl(tmp_path / "wire/audit.jsonl"))[-1]
     incoming = audit["harness_request"]["messages"][1]["content"]
     assert incoming.startswith("Find a fixture entry.")
     assert len(incoming) > 12000

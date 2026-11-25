@@ -41,12 +41,13 @@ remain caller-owned.
 
 ## Context management
 
-`src/treeflow` contains the graph, parser, serializer, history builder, and turn
+`src/self_context/engine` contains the graph, parser, serializer, history builder, and turn
 pipeline. The pipeline constructs working context, applies graph updates and
 fold/unfold requests, and returns the selected action. Protocol adapters handle
 wire representation separately from context policy.
 
-Graph and fold ablations configure intervention prompts and execution masks.
+Graph and fold ablations use `ContextProfile` in the same engine to configure
+intervention prompts and execution masks. No import overlays are required.
 Keep policy, prompt, and budget changes in separate experiment configurations.
 
 ## Experiments and resources

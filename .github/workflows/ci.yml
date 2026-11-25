@@ -28,6 +28,12 @@ jobs:
           uv run --project environments/clm --no-sync harbor --help
       - name: Check formatting, lint and offline tests
         run: make check
+      - name: Smoke test offline onboarding
+        run: |
+          uv run --no-sync python quick_start.py
+          uv run --no-sync self-context doctor
+          uv run --no-sync self-context matrix --kind main >/dev/null
+          uv run --no-sync self-context matrix --kind ablation >/dev/null
       - name: Build source and wheel distributions
         run: uv run --no-sync python -m build
       - name: Test extracted source distribution
@@ -60,12 +66,18 @@ jobs:
             test_transport_journal.py test_runtime_packages.py \
             test_baseline_shared_runtime.py test_spell_bcp_shared_runtime.py \
             test_shared_install_and_window.py test_shared_entrypoints.py \
-            test_shared_sse.py test_upstream_retry_policy.py; do
+            test_shared_sse.py test_upstream_retry_policy.py \
+            test_quick_start.py test_doctor.py test_context_settings.py \
+            test_ablations.py; do
             cp "tests/$test" "$work/tests/"
           done
           cp -R tests/fixtures "$work/tests/"
+          cp quick_start.py "$work/"
           cd "$work"
           "$RUNNER_TEMP/wheel-env/bin/self-context" --help
+          "$RUNNER_TEMP/wheel-env/bin/self-context" doctor
+          "$RUNNER_TEMP/wheel-env/bin/python" quick_start.py
           "$RUNNER_TEMP/wheel-env/bin/self-context" matrix --kind main
+          "$RUNNER_TEMP/wheel-env/bin/self-context" matrix --kind ablation
           PYTHONDONTWRITEBYTECODE=1 "$RUNNER_TEMP/wheel-env/bin/python" \
             -m pytest -p no:cacheprovider tests

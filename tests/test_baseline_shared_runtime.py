@@ -19,7 +19,7 @@ import httpx
 import pytest
 
 from baselines.context_policies import controllers, native_bridge
-from baselines.context_policies import native_cli_evidence1101 as evidence
+from baselines.context_policies import native_cli_evidence as evidence
 from self_context.resources import resource_root
 
 ROOT = resource_root()
@@ -86,9 +86,7 @@ def actor_tokenizer(monkeypatch: pytest.MonkeyPatch) -> Tokenizer:
 def test_memory_entrypoints_share_real_implementation(policy: str) -> None:
     old = importlib.import_module(f"baselines.{policy}.controllers")
     bridge = importlib.import_module(f"baselines.{policy}.native_bridge")
-    capture = importlib.import_module(
-        f"baselines.{policy}.native_cli_evidence1101"
-    )
+    capture = importlib.import_module(f"baselines.{policy}.native_cli_evidence")
     assert old.Context is controllers.Context
     assert old.OfficialPolicy is controllers.OfficialPolicy
     assert old.MethodBudget is controllers.MethodBudget
@@ -514,9 +512,8 @@ def folding_runtime(
     modules = (
         "baselines.context_policies.folding_bridge",
         "baselines.folding.native_bridge",
-        "baselines.folding.native_bridge_tb_binding1101",
-        "baselines.folding.native_bridge_qc_v4",
-        "baselines.folding.native_bridge_qc_aux1031",
+        "baselines.folding.native_bridge_tb",
+        "baselines.folding.native_bridge_qc",
     )
     for name in modules:
         monkeypatch.delitem(sys.modules, name, raising=False)
@@ -557,11 +554,8 @@ def test_folding_variants_share_core_without_erasing_configuration(
 ) -> None:
     core = folding_runtime
     base = importlib.import_module("baselines.folding.native_bridge")
-    strict = importlib.import_module(
-        "baselines.folding.native_bridge_tb_binding1101"
-    )
-    qc = importlib.import_module("baselines.folding.native_bridge_qc_v4")
-    aux = importlib.import_module("baselines.folding.native_bridge_qc_aux1031")
+    strict = importlib.import_module("baselines.folding.native_bridge_tb")
+    qc = importlib.import_module("baselines.folding.native_bridge_qc")
     for name in (
         "Codec",
         "NativeAPI",
@@ -575,19 +569,15 @@ def test_folding_variants_share_core_without_erasing_configuration(
         assert getattr(base, name) is getattr(core, name)
         assert getattr(strict, name) is getattr(core, name)
     assert base.NativeSession is core.NativeSession
-    assert strict.NativeSession.__bases__ == (core.NativeSession,)
-    assert strict.NativeSession.handle is core.NativeSession.handle
     assert not base.NativeSession.strict_tool_binding
     assert strict.NativeSession.strict_tool_binding
-    assert qc.NativeSession.__bases__ == (core.NativeSession,)
-    assert aux.NativeSession.__bases__ == (qc.NativeSession,)
-    assert aux.get_tokenizers is core.get_tokenizers
+    assert qc.BaseSession is core.NativeSession
     assert (
-        runpy.run_path(
-            str(ROOT / "baselines/folding/native_bridge_tb_binding1101.py")
-        )["NativeSession"].handle
-        is core.NativeSession.handle
+        qc.BaseSession.__init__.__globals__["get_tokenizers"]
+        is core.get_tokenizers
     )
+    assert qc.NativeSession.__mro__[1] is core.NativeSession
+    assert not qc.NativeSession.strict_tool_binding
 
 
 def test_folding_codec_restores_exact_native_payloads(
@@ -626,9 +616,14 @@ def test_folding_binding_guard_is_variant_specific(
             "answer" if kind != "empty" else "",
             [tool_call("[")] if kind == "malformed" else None,
         )
-        session = SimpleNamespace(
+        variant = importlib.import_module(
+            "baselines.folding.native_bridge_tb"
+            if strict
+            else "baselines.folding.native_bridge"
+        )
+        session = variant.NativeSession.__new__(variant.NativeSession)
+        session.__dict__.update(
             last_raw=message,
-            strict_tool_binding=strict,
             bench="tb",
             out=tmp_path,
             api=SimpleNamespace(last_uid="main", main_uid="main", calls=9),
@@ -779,15 +774,16 @@ def test_qc_auxiliary_counts_once_without_mutating_actor(
     folding_runtime: ModuleType, tmp_path: Path
 ) -> None:
     core = folding_runtime
-    module = importlib.import_module(
-        "baselines.folding.native_bridge_qc_aux1031"
-    )
+    module = importlib.import_module("baselines.folding.native_bridge_qc")
 
     async def scenario() -> None:
         requests: list[dict[str, Any]] = []
 
         async def backend(body: dict[str, Any]) -> dict[str, Any]:
             requests.append(body)
+            await asyncio.sleep(
+                0
+            )  # Concurrent duplicate must wait for the lock.
             return completion("summary")
 
         session = module.NativeSession.__new__(module.NativeSession)
@@ -825,7 +821,10 @@ def test_qc_auxiliary_counts_once_without_mutating_actor(
             "max_tokens": 100,
         }
         assert module.is_auxiliary(body)
-        reply = await session.handle(body)
+        reply, concurrent = await asyncio.gather(
+            session.handle(body), session.handle(body)
+        )
+        assert concurrent is reply
         assert await session.handle(body) is reply
         assert session.api.calls == 100
         assert len(requests) == 1
@@ -843,11 +842,46 @@ def test_qc_auxiliary_counts_once_without_mutating_actor(
     asyncio.run(scenario())
 
 
+def test_qc_finished_main_checkpoint_is_saved_from_official_output(
+    folding_runtime: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    core = folding_runtime
+    module = importlib.import_module("baselines.folding.native_bridge_qc")
+    checkpoint = [{"role": "user", "content": "genuine folded MAIN"}]
+
+    async def original_run(actor: Any) -> None:
+        core.log(
+            actor.out / "official.jsonl.gz",
+            {
+                "outputs": [
+                    {
+                        "agent_name": "branch",
+                        "messages": [{"content": "not MAIN"}],
+                    },
+                    {"agent_name": "main", "messages": checkpoint},
+                ]
+            },
+        )
+
+    monkeypatch.setattr(core.NativeSession, "run", original_run)
+    session = module.NativeSession.__new__(module.NativeSession)
+    session.bench = "qwenclaw"
+    session.out = tmp_path
+    session.terminal = True
+    session.failure = None
+    session.api = SimpleNamespace(calls=43)
+    asyncio.run(session.run())
+    assert session.finished_main_chat == checkpoint
+    assert session.api.calls == 43
+    checkpoint[0]["content"] = "caller changed"
+    assert session.finished_main_chat[0]["content"] == "genuine folded MAIN"
+
+
 def test_qc_continuation_uses_finished_main_without_resetting_calls(
     folding_runtime: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     core = folding_runtime
-    module = importlib.import_module("baselines.folding.native_bridge_qc_v4")
+    module = importlib.import_module("baselines.folding.native_bridge_qc")
 
     async def scenario() -> None:
         session = module.NativeSession.__new__(module.NativeSession)
@@ -961,9 +995,7 @@ def test_native_patch_entrypoints_use_shared_code_and_exact_model_gate(
         helper.patch_text(patch.OLD + patch.OLD, patch.OLD, patch.NEW)
 
 
-@pytest.mark.parametrize(
-    "variant", ["native_bridge", "native_bridge_tb_binding1101"]
-)
+@pytest.mark.parametrize("variant", ["native_bridge", "native_bridge_tb"])
 def test_folding_constructor_preserves_session_and_budget_configuration(
     folding_runtime: ModuleType,
     variant: str,
@@ -1002,9 +1034,7 @@ def test_folding_constructor_preserves_session_and_budget_configuration(
         assert session.config["response_length"] == 131072 - 66
         assert session.config["plugin"]["max_turn"] == 73
         assert session.config["plugin"]["val_max_turn"] == 73
-        assert session.strict_tool_binding == (
-            variant == "native_bridge_tb_binding1101"
-        )
+        assert session.strict_tool_binding == (variant == "native_bridge_tb")
         assert original == before
         decoded = session.codec.decode(session.initial_chat)
         assert decoded[0]["content"] == core.INSTRUCTIONS

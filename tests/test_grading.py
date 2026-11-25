@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from self_context import grading
-from treeflow.judge_bcp import GRADER, Judge
+from self_context.engine.judge_bcp import GRADER, Judge
 
 
 def write(path, data):

@@ -15,23 +15,23 @@ def import_report() -> dict:
     """Collect the resource and optional-dependency state after proxy imports."""
     socket.socket.connect = reject_connection
     modules = [
-        "treeflow.graph",
-        "treeflow.proxy.native",
-        "treeflow.proxy.pipeline",
-        "treeflow.proxy.react_client",
-        "treeflow.proxy.app",
+        "self_context.engine.graph",
+        "self_context.engine.proxy.native",
+        "self_context.engine.proxy.pipeline",
+        "self_context.engine.proxy.react_client",
+        "self_context.gateway",
     ]
     locations = {
         name: importlib.import_module(name).__file__ for name in modules
     }
-    pipeline = sys.modules["treeflow.proxy.pipeline"]
+    delivery = importlib.import_module("self_context.engine.proxy.delivery")
     return {
         "locations": locations,
         "heavy_imports": sorted(
             {"transformers", "torch", "numpy"} & sys.modules.keys()
         ),
-        "tokenizer_started": pipeline._TOK_STARTED,
-        "tokenizer_loaded": pipeline._TOK[0] is not None,
+        "tokenizer_started": delivery._TOK_STARTED,
+        "tokenizer_loaded": delivery._TOK[0] is not None,
     }
 
 

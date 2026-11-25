@@ -10,7 +10,7 @@ else:
 # Preserve the importable helpers of the original launch scripts.
 SB = runtime.SB
 HERE = runtime.HERE
-TF = runtime.TF
+ENGINE_ROOT = runtime.ENGINE_ROOT
 TASKS = runtime.TASKS
 PY = runtime.PY
 GAPS = runtime.GAPS

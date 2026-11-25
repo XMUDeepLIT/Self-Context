@@ -6,8 +6,8 @@ import re
 
 import httpx
 
-from treeflow.proxy.settings import RuntimeSettings
-from treeflow.proxy.upstream import Upstream, UpstreamError
+from self_context.engine.proxy.settings import RuntimeSettings
+from self_context.engine.proxy.upstream import Upstream, UpstreamError
 
 from .base import ModelBackend
 from .trace import RecordingTransport, WireTrace

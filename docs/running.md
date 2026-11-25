@@ -3,6 +3,13 @@
 Use Python 3.12. Models are `qwen36` (Qwen3.6-27B) and `qwen38` (Qwen3.8-27B).
 Benchmarks are `bcp` (830 tasks), `tb21` (89), and `qwenclaw` (100).
 
+## Preflight
+
+Run `self-context doctor` before preparing a reproduction. Select
+`--benchmark bcp`, `--benchmark tb21` or `--benchmark qwenclaw` for benchmark-specific
+checks; add `--live` only for explicit read-only service probes. Doctor does not
+install dependencies, write profiles, start sandboxes or launch experiments.
+
 ## Configure paths and endpoints
 
 For a source installation, set `SELF_CONTEXT_ROOT` to the source directory.
@@ -52,8 +59,8 @@ there is no implicit resume or infrastructure retry.
 | Context-Folding | `context-folding` | `SELF_CONTEXT_FOLDAGENT_PATH`, `SELF_CONTEXT_FOLDING_BOOKKEEPING_TOKENIZER`; BCP also needs `FOLD_CPU_REQUEST`, `FOLD_TOOL_WORKERS` |
 | Self-Compacting | `self-compacting` | Source inputs in its baseline manifest |
 | MEM1 | `mem1` | Source inputs in its baseline manifest |
-| Graph-only | `graph-only` | Bundled ablation overlay |
-| Fold-only | `fold-only` | Bundled ablation overlay |
+| Graph-only | `graph-only` | Unified engine context profile |
+| Fold-only | `fold-only` | Unified engine context profile |
 | XML control | `flat-xml` | Bundled XML mode |
 
 See [baseline setup](baselines.md) for input preparation and

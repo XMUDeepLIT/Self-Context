@@ -102,10 +102,10 @@ def add_services(context: PlanContext, plan: RunPlan) -> None:
             )
         else:
             name = (
-                "native_bridge_tb_binding1101.py"
+                "native_bridge_tb.py"
                 if method == "context-folding"
                 and experiment.benchmark == "tb21"
-                else "native_bridge_qc_aux1031.py"
+                else "native_bridge_qc.py"
                 if method == "context-folding"
                 else "native_bridge.py"
             )

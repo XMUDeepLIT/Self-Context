@@ -33,13 +33,25 @@ def scan(data: bytes, location: str) -> None:
 
 def verify() -> None:
     """Compare packaged baseline sources with their recorded manifests."""
-    manifest = json.loads(MANIFEST.read_text())
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    paths = [item["path"] for item in manifest["files"]]
+    support = manifest["support_files"]
+    if len(paths) != len(set(paths)) or len(support) != len(set(support)):
+        raise ValueError("Duplicate baseline inventory entry")
+    if set(paths) & set(support):
+        raise ValueError("Source and support inventories overlap")
+    if set(support) != set(manifest["support_hashes"]):
+        raise ValueError(
+            "Support-file hash inventory does not match support files"
+        )
     for item in manifest["files"]:
         path = ROOT / item["path"]
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Missing or linked source: {path}")
         data = path.read_bytes()
         scan(data, item["path"])
+        if len(data) != item["bytes"]:
+            raise ValueError(f"Byte-count mismatch: {path}")
         if digest(data) != item["sha256"]:
             raise ValueError(f"SHA256 mismatch: {path}")
     expected = {i["path"] for i in manifest["files"]} | set(
@@ -55,7 +67,10 @@ def verify() -> None:
             f"Unexpected/missing baseline files: {actual ^ expected}"
         )
     for relative in manifest["support_files"]:
-        data = (ROOT / relative).read_bytes()
+        path = ROOT / relative
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Missing or linked support file: {path}")
+        data = path.read_bytes()
         scan(data, relative)
         if digest(data) != manifest["support_hashes"][relative]:
             raise ValueError(f"Support-file SHA256 mismatch: {relative}")
@@ -64,7 +79,7 @@ def verify() -> None:
 
 def fetch(name: str, destination: Path) -> None:
     """Fetch a baseline into a new directory outside the bundled sources."""
-    manifest = json.loads(MANIFEST.read_text())
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     if destination.exists():
         raise ValueError("Fetch destination must not exist")
     if destination.resolve().is_relative_to(ROOT / "baselines"):

@@ -1,12 +1,12 @@
 ;; BrowseComp-Plus corpus tools for Spell (arXiv 2605.06898), exposed as the `bcp/` namespace.
 ;;
 ;; Same tools and semantics as every other BCP arm: each call goes to the host-side search
-;; service (clm-baseline/bcp_search_service.py, :8490), which wraps treeflow.env_bcp's own
+;; service (clm-baseline/bcp_search_service.py, :8490), which wraps self_context.engine.env_bcp's own
 ;; _search / _get_document -- same BM25 index, 512-token snippets, k capped at 20, 150-line
 ;; document windows cut at 4000 tokens. `finish` records the answer like CLM's finish command.
 ;;
 ;; Env (set per question by run_spell_bcp.py):
-;;   SPELL_BCP_URL          search service base URL (default http://10.252.60.31:8490)
+;;   SPELL_BCP_URL          search service base URL (default http://127.0.0.1:8490)
 ;;   SPELL_BCP_TOOL_LOG     JSONL file: one line per tool call (name, args, ok, infra)
 ;;   SPELL_BCP_ANSWER_FILE  file the last finish answer is written to
 ;; A service failure (connection / timeout / HTTP != 200 after retries) is logged as

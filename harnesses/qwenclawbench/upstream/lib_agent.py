@@ -121,7 +121,7 @@ def validate_thinking_level(level: str, model_id: Optional[str] = None) -> Optio
 
 
 def slugify_model(model_id: str) -> str:
-    # [qwenclaw-local] also map '+' etc. (e.g. "v105/Qwen3.8-27B+treeflow3") -- docker container
+    # [qwenclaw-local] also map '+' etc. (e.g. "Qwen3.8-27B+self-context") -- docker container
     # names and openclaw agent ids only accept [A-Za-z0-9_.-].
     return re.sub(r"[^A-Za-z0-9_-]", "-", model_id.replace("/", "-").replace(".", "-"))
 

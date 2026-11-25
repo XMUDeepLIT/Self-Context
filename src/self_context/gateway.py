@@ -17,23 +17,23 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from treeflow.proxy.adapters import (
+from self_context.engine.proxy.adapters import (
     build_openai_response,
     parse_anthropic_request,
     parse_openai_request,
 )
-from treeflow.proxy.disconnect import CancelOnDisconnect
-from treeflow.proxy.pipeline import passthrough_openai, run_turn
-from treeflow.proxy.ptypes import MODES, pick_mode
-from treeflow.proxy.record import Recorder
-from treeflow.proxy.rewrite import DEFAULT_BUDGET
-from treeflow.proxy.session import SessionStore
-from treeflow.proxy.settings import (
+from self_context.engine.proxy.disconnect import CancelOnDisconnect
+from self_context.engine.proxy.pipeline import passthrough_openai, run_turn
+from self_context.engine.proxy.ptypes import MODES, pick_mode
+from self_context.engine.proxy.record import Recorder
+from self_context.engine.proxy.rewrite import DEFAULT_BUDGET
+from self_context.engine.proxy.session import SessionStore
+from self_context.engine.proxy.settings import (
     ContextSettings,
     current_settings,
     use_settings,
 )
-from treeflow.proxy.upstream import UpstreamError
+from self_context.engine.proxy.upstream import UpstreamError
 
 from .protocols import ProtocolError, codec_for
 from .providers import (
@@ -66,7 +66,7 @@ class GatewayConfig:
     max_tokens: int | None = None
     anthropic_version: str = "2023-06-01"
     timeout: float = 900
-    default_mode: str = "treeflow2"
+    default_mode: str = "self_context"
     budget: int = DEFAULT_BUDGET
     audit_dir: str = ""
     trace_path: str | None = None
@@ -95,45 +95,47 @@ class GatewayConfig:
         provider = environ.get("SELF_CONTEXT_PROVIDER", "openai")
         try:
             provider_extra = json.loads(
-                environ.get("TREEFLOW_UPSTREAM_EXTRA") or "{}"
+                environ.get("SELF_CONTEXT_UPSTREAM_EXTRA") or "{}"
             )
         except (TypeError, ValueError):
             if provider == "anthropic":
                 raise ValueError(
-                    "TREEFLOW_UPSTREAM_EXTRA must be a JSON object"
+                    "SELF_CONTEXT_UPSTREAM_EXTRA must be a JSON object"
                 ) from None
             provider_extra = {}
         if not isinstance(provider_extra, dict):
             # This validates a decoded environment string, not a Python API
             # type.
-            raise ValueError("TREEFLOW_UPSTREAM_EXTRA must be a JSON object")  # noqa: TRY004
+            raise ValueError(  # noqa: TRY004
+                "SELF_CONTEXT_UPSTREAM_EXTRA must be a JSON object"
+            )
         return cls(
             provider=environ.get("SELF_CONTEXT_PROVIDER", "openai"),
             base_url=environ.get(
-                "TREEFLOW_UPSTREAM_URL", "http://127.0.0.1:8000/v1"
+                "SELF_CONTEXT_UPSTREAM_URL", "http://127.0.0.1:8000/v1"
             ),
-            api_key=environ.get("TREEFLOW_UPSTREAM_KEY", "EMPTY"),
-            model=environ.get("TREEFLOW_UPSTREAM_MODEL", ""),
+            api_key=environ.get("SELF_CONTEXT_UPSTREAM_KEY", "EMPTY"),
+            model=environ.get("SELF_CONTEXT_UPSTREAM_MODEL", ""),
             max_tokens=int(environ["SELF_CONTEXT_ANTHROPIC_MAX_TOKENS"])
             if environ.get("SELF_CONTEXT_ANTHROPIC_MAX_TOKENS")
             else None,
             anthropic_version=environ.get(
                 "SELF_CONTEXT_ANTHROPIC_VERSION", "2023-06-01"
             ),
-            timeout=float(environ.get("TREEFLOW_UPSTREAM_TIMEOUT", "900")),
-            default_mode=environ.get("TREEFLOW_MODE", "treeflow2"),
-            budget=int(environ.get("TREEFLOW_BUDGET", str(DEFAULT_BUDGET))),
-            audit_dir=environ.get("TREEFLOW_AUDIT_DIR", ""),
-            trace_path=environ.get("TREEFLOW_TRACE"),
+            timeout=float(environ.get("SELF_CONTEXT_UPSTREAM_TIMEOUT", "900")),
+            default_mode=environ.get("SELF_CONTEXT_MODE", "self_context"),
+            budget=int(environ.get("SELF_CONTEXT_BUDGET", str(DEFAULT_BUDGET))),
+            audit_dir=environ.get("SELF_CONTEXT_AUDIT_DIR", ""),
+            trace_path=environ.get("SELF_CONTEXT_TRACE"),
             gateway_api_key=environ.get("GATEWAY_API_KEY", ""),
-            session_file=environ.get("TREEFLOW_SESSION_FILE")
+            session_file=environ.get("SELF_CONTEXT_SESSION_FILE")
             or (
-                environ["TREEFLOW_TRACE"] + ".sessions.pkl"
-                if environ.get("TREEFLOW_TRACE")
+                environ["SELF_CONTEXT_TRACE"] + ".sessions.pkl"
+                if environ.get("SELF_CONTEXT_TRACE")
                 else None
             ),
             snapshot_interval=float(
-                environ.get("TREEFLOW_SESSION_SNAPSHOT_INTERVAL", "60")
+                environ.get("SELF_CONTEXT_SESSION_SNAPSHOT_INTERVAL", "60")
             ),
             context_settings=ContextSettings.from_environment(environ),
             provider_extra=provider_extra,
@@ -281,12 +283,12 @@ def create_app(
         """Resolve context mode and attach explicit session hints."""
         req.model, req.mode = pick_mode(
             req.model,
-            request.headers.get("x-treeflow-mode"),
+            request.headers.get("x-self-context-mode"),
             config.default_mode,
         )
-        req.session_key_hint = request.headers.get("x-treeflow-session")
+        req.session_key_hint = request.headers.get("x-self-context-session")
         req.episode_key = request.headers.get(
-            "x-treeflow-episode"
+            "x-self-context-episode"
         ) or request.headers.get("x-session-id")
         return req
 
@@ -338,9 +340,9 @@ def create_app(
             status,
             payload,
             {
-                "X-TreeFlow-Mode": req.mode,
-                "X-TreeFlow-Session": session.session_id,
-                "X-TreeFlow-Match": match,
+                "X-Self-Context-Mode": req.mode,
+                "X-Self-Context-Session": session.session_id,
+                "X-Self-Context-Match": match,
             },
         )
 
@@ -384,9 +386,9 @@ def create_app(
             200,
             payload,
             {
-                "X-TreeFlow-Mode": result.mode,
-                "X-TreeFlow-Session": result.session_id,
-                "X-TreeFlow-Match": result.session_match,
+                "X-Self-Context-Mode": result.mode,
+                "X-Self-Context-Session": result.session_id,
+                "X-Self-Context-Match": result.session_match,
             },
         )
 
@@ -407,7 +409,7 @@ def create_app(
             canonical = codec.decode_request(body)
             _, mode = pick_mode(
                 canonical.model,
-                request.headers.get("x-treeflow-mode"),
+                request.headers.get("x-self-context-mode"),
                 config.default_mode,
             )
             if wire == "anthropic" and backend.protocol == "anthropic":
@@ -445,7 +447,6 @@ def create_app(
                     # Validate target generation settings before running the
                     # context pipeline.
                     if backend.protocol != wire:
-
                         target_request = deepcopy(canonical)
                         if (
                             backend.protocol == "anthropic"
@@ -469,9 +470,9 @@ def create_app(
                     {}
                     if result is None
                     else {
-                        "X-TreeFlow-Mode": result.mode,
-                        "X-TreeFlow-Session": result.session_id,
-                        "X-TreeFlow-Match": result.session_match,
+                        "X-Self-Context-Mode": result.mode,
+                        "X-Self-Context-Session": result.session_id,
+                        "X-Self-Context-Match": result.session_match,
                     }
                 )
                 if (
@@ -572,7 +573,7 @@ def create_app(
             ],
         }
 
-    @app.get("/treeflow/stats")
+    @app.get("/self-context/stats")
     async def stats(request: Request):
         """Report authorized session, trace, and checkpoint diagnostics."""
         if not authorized(request, "openai") and not authorized(

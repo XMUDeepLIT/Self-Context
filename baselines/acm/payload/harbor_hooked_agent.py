@@ -44,22 +44,34 @@ if TYPE_CHECKING:
 
 SYS_QUERY_BODY = (
     "Write a compact summary that (a) answers whatever "
-    "the tool call was trying to find out, and (b) preserves every concrete fact the agent could "
-    "still need: document ids, urls, identifiers, exact literal values, names, dates, numbers, "
-    "counts and error messages. Copy exact strings rather than paraphrasing them. Never invent "
+    "the tool call was trying to find out, and "
+    "(b) preserves every concrete fact the agent "
+    "could "
+    "still need: document ids, urls, identifiers,"
+    " exact literal values, names, dates, "
+    "numbers, "
+    "counts and error messages. Copy exact "
+    "strings rather than paraphrasing them. Never"
+    " invent "
     "anything that is not in the output.\n"
     "TWO HARD RULES:\n"
-    "1. Keep every document id that appeared in the output, even for documents you judge "
+    "1. Keep every document id that appeared in "
+    "the output, even for documents you judge "
     "irrelevant -- the agent needs them to fetch the full text.\n"
-    "2. End with one line `OMITTED: ...` saying concretely what you left out (for example "
-    "`OMITTED: bodies of docs 4412, 9981; 38 of 44 table rows`). Never let the agent believe it "
+    "2. End with one line `OMITTED: ...` saying "
+    "concretely what you left out (for example "
+    "`OMITTED: bodies of docs 4412, 9981; 38 of "
+    "44 table rows`). Never let the agent believe"
+    " it "
     "has seen everything. If you left nothing out, write `OMITTED: nothing`.\n"
     "Be terse: drop prose, keep facts. Reply with the summary only."
 )
 
 FOCUS_HINT = (
     "WHAT THE AGENT IS LOOKING FOR RIGHT NOW: {focus}\n"
-    "Weight the summary towards this. It is the agent's current sub-goal, not its whole task -- "
+    "Weight the summary towards this. It is the "
+    "agent's current sub-goal, not its whole task"
+    " -- "
     "it says what the agent needs from THIS observation."
 )
 
@@ -71,7 +83,8 @@ def _sys(has_focus: bool) -> str:
         + ["one tool call", "its raw output"]
     )
     return (
-        "You compress tool output for an autonomous research agent working on a task. "
+        "You compress tool output for an autonomous "
+        "research agent working on a task. "
         "You are given "
         + ", ".join(given[:-1])
         + " and "
@@ -124,26 +137,41 @@ class ObsCompressConfig(BaseModel):
     """Configure observation gates, summary transport, and caching."""
 
     enabled: bool = False
-    """Off by default: importing this module must not change any run that does not ask for it."""
+    """Off by default; importing must not change unrequested runs."""
     model: str = ""
-    """Summariser model id. Empty means self-summarisation with the agent's own served model."""
+    """Summariser model ID; empty uses the agent's own served model."""
     api_base: str = ""
-    """Empty means OPENAI_API_BASE / OPENAI_BASE_URL, which Harbor already forwards into the
-    container. May list several interchangeable endpoints, comma separated."""
+    (
+        "Empty means OPENAI_API_BASE / OPENAI_BAS"
+        "E_URL, which Harbor already forwards int"
+        "o the\n    container. May list several in"
+        "terchangeable endpoints, comma separated"
+        "."
+    )
     api_key: str = ""
     """Empty means OPENAI_API_KEY. Never written to the trajectory."""
     min_tokens: int = 512
-    """Observations at or below this stay verbatim. Held equal to `max_tokens`: an observation
-    already no larger than the summariser's own output budget has nothing to gain."""
+    (
+        "Observations at or below this stay verba"
+        "tim. Held equal to `max_tokens`: an obse"
+        "rvation\n    already no larger than the s"
+        "ummariser's own output budget has nothin"
+        "g to gain."
+    )
     max_tokens: int = 512
-    """Output budget for the summary itself. Thinking is disabled, so all of it is summary."""
+    """Summary-only output budget; thinking is disabled."""
     focus_mode: str = "implicit"  # none | implicit
     cache_dir: str = ""
-    """Off by default: each trial gets a fresh container, so a cache would never be hit."""
+    """Off by default: fresh trial containers cannot share a cache."""
     timeout: float = 600.0
     connect_timeout: float = 15.0
-    """A slow read is normal on a long observation; a slow TCP connect is not. One flat timeout
-    would make a black-holed endpoint cost 600s x 3 retries before failover could start."""
+    (
+        "A slow read is normal on a long observat"
+        "ion; a slow TCP connect is not. One flat"
+        " timeout\n    would make a black-holed en"
+        "dpoint cost 600s x 3 retries before fail"
+        "over could start."
+    )
 
 
 class HookedAgentConfig(InteractiveAgentConfig):
@@ -162,7 +190,7 @@ class ObsCompressor:
     def __init__(
         self, config: ObsCompressConfig, default_model: str = ""
     ) -> None:
-        """Capture explicit policy settings and initialize transport accounting."""
+        """Capture policy settings and initialize transport accounting."""
         self.enabled = config.enabled
         self.model = config.model or (
             default_model.split("/", 1)[-1] if default_model else ""
@@ -209,7 +237,7 @@ class ObsCompressor:
     # -- transport
 
     def client(self) -> OpenAI:
-        """Lazily create the summary client for the first configured endpoint."""
+        """Create the summary client for the first configured endpoint."""
         if self._client is None:
             with self._lock:
                 if self._client is None:
@@ -224,7 +252,12 @@ class ObsCompressor:
 
     def _new_client(self, api_base: str) -> OpenAI:
         """Create bounded-retry transport for one summary endpoint."""
+        # Load optional native dependencies only when this runtime path is used.
+        # pylint: disable-next=import-outside-toplevel
         import httpx
+
+        # Load optional native dependencies only when this runtime path is used.
+        # pylint: disable-next=import-outside-toplevel
         from openai import OpenAI
 
         return OpenAI(
@@ -251,6 +284,8 @@ class ObsCompressor:
 
     def _complete(self, **kwargs: Any) -> ChatCompletion:
         """Retry a completion across endpoints on connection-level failures."""
+        # Load optional native dependencies only when this runtime path is used.
+        # pylint: disable-next=import-outside-toplevel
         from openai import (
             APIConnectionError,
             APITimeoutError,
@@ -335,7 +370,11 @@ class ObsCompressor:
                 self.stats["sum_reasoning"] += cached.get("rt", 0)
                 self.stats["obs_shown"] += ntok(cached["summary"])
                 return cached["summary"]
-            # Treat unreadable optional cache entries as misses, without logging data.
+            # Treat unreadable optional cache entries as misses,
+            # without logging data.
+            # Native failure boundary must preserve results and
+            # accounting for any error.
+            # pylint: disable-next=broad-exception-caught
             except Exception:  # noqa: BLE001, S110
                 pass
         user = [f"TASK: {question}"]
@@ -365,6 +404,9 @@ class ObsCompressor:
             )
             reasoning_tokens = _reasoning_tokens(response.usage)
         # Return the raw observation on any summary-generation failure.
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception:  # noqa: BLE001
             self.stats["failures"] += 1
             self.stats["obs_shown"] += ntok(raw)
@@ -394,6 +436,9 @@ class ObsCompressor:
                     )
                 os.replace(temporary, path)
             # Optional cache writes must not change the returned summary.
+            # Native failure boundary must preserve results and
+            # accounting for any error.
+            # pylint: disable-next=broad-exception-caught
             except Exception:  # noqa: BLE001, S110
                 pass
         return summary
@@ -444,7 +489,11 @@ class HookedAgent(InteractiveAgent):
         ) -> list[dict[str, Any]]:
             try:
                 self._compress_outputs(message, outputs, template_vars)
-            # A compression failure must not break the native observation callback.
+            # A compression failure must not break the native
+            # observation callback.
+            # Native failure boundary must preserve results and
+            # accounting for any error.
+            # pylint: disable-next=broad-exception-caught
             except Exception as e:  # noqa: BLE001
                 self.logger.warning(
                     f"observation compression failed, using raw output: {e}"

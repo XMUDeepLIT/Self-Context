@@ -4,10 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from treeflow.graph import Graph
-from treeflow.proxy.native import build_native, parse_graph_ops, protocol_text
-from treeflow.proxy.pipeline import _take_folds
-from treeflow.proxy.settings import (
+from self_context.engine.graph import Graph
+from self_context.engine.proxy.native import (
+    build_native,
+    parse_graph_ops,
+    protocol_text,
+)
+from self_context.engine.proxy.native_ops import _take_folds
+from self_context.engine.proxy.settings import (
     ContextProfile,
     ContextSettings,
     use_settings,

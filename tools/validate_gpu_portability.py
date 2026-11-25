@@ -39,13 +39,26 @@ def check(report, name, condition, detail=None):
 
 
 def fold_engine_test():
-    """Deterministic engine-only two-observation fold/unfold; no provider involved."""
+    """Test engine-only fold/unfold without a provider."""
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     from copy import deepcopy
 
-    from treeflow.graph import Graph
-    from treeflow.proxy.native import build_native, parse_graph_ops
-    from treeflow.proxy.pipeline import _take_folds
-    from treeflow.proxy.settings import ContextSettings, use_settings
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.engine.graph import Graph
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.engine.proxy.native import build_native, parse_graph_ops
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.engine.proxy.native_ops import _take_folds
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.engine.proxy.settings import ContextSettings, use_settings
 
     state = SimpleNamespace(fold_notes={}, folded=set(), n_folds=0)
     # Folding intentionally retains a short original prefix; put the sentinel
@@ -87,7 +100,8 @@ def fold_engine_test():
         _take_folds(
             state,
             parse_graph_ops(
-                '<graph><node op="fold" turns="1">first evidence retained</node></graph>'
+                '<graph><node op="fold" turns="1">first '
+                "evidence retained</node></graph>"
             ),
         )
         folded = render()
@@ -120,19 +134,38 @@ def fold_engine_test():
 
 
 async def live(args, report, out):
-    """Run actual local CUDA inference with optional explicitly requested INT8."""
+    """Run local CUDA inference with explicitly requested optional INT8."""
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     import httpx
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     import torch
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     import transformers
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-    from self_context.gateway import GatewayConfig, create_app
-    from treeflow.proxy.native import parse_graph_ops
-    from treeflow.proxy.settings import (
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.engine.proxy.native import parse_graph_ops
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.engine.proxy.settings import (
         ContextSettings,
         DeliverySettings,
         RuntimeSettings,
     )
+
+    # Load optional native dependencies only when this runtime path is used.
+    # pylint: disable-next=import-outside-toplevel
+    from self_context.gateway import GatewayConfig, create_app
 
     report["software"] = {
         "python": sys.version,
@@ -170,7 +203,8 @@ async def live(args, report, out):
     )
     if not is_qwen35 and cfg.model_type != "qwen3":
         raise ValueError(
-            f"Expected Qwen3.5 or explicit alternate Qwen3; got {cfg.model_type}: {architectures}"
+            f"Expected Qwen3.5 or explicit "
+            f"alternate Qwen3; got {cfg.model_type}: {architectures}"
         )
     loader = (
         transformers.AutoModelForImageTextToText
@@ -217,7 +251,7 @@ async def live(args, report, out):
         """Adapt real Hugging Face generation to the gateway HTTP interface."""
 
         async def handle_async_request(self, request):
-            """Generate a completion on CUDA and preserve the actual exchange."""
+            """Generate on CUDA and preserve the actual exchange."""
             body = json.loads(await request.aread())
             record = {
                 "index": len(calls),
@@ -236,7 +270,8 @@ async def live(args, report, out):
                     raise ValueError("Unexpected provider endpoint")
                 if body.get("stream") or body.get("tools") or body.get("stop"):
                     raise ValueError(
-                        "This text-only probe does not implement streams/tools/stop"
+                        "This text-only probe does not implement "
+                        "streams/tools/stop"
                     )
                 if body.get("temperature", 0) != 0 or body.get("n", 1) != 1:
                     raise ValueError(
@@ -331,7 +366,7 @@ async def live(args, report, out):
     )
     report["cases"] = {}
     for name, profile, mode in [
-        ("self_context", "self_context", "treeflow3"),
+        ("self_context", "self_context", "self_context"),
         ("vanilla", "vanilla", "passthrough"),
     ]:
         case_dir = out / name
@@ -356,11 +391,18 @@ async def live(args, report, out):
         )
         app = create_app(gateway_config, transport=HFTransport())
         # Do not seed the correct answer or an operation body in the prompt.
-        task = "Compute 7*8. Give only the decimal integer as your final answer, with no prose or Markdown."
+        task = (
+            "Compute 7*8. Give only the decimal integer "
+            "as your final answer, with no prose or "
+            "Markdown."
+        )
         if name == "self_context":
             task += (
-                " Before that final answer, use the supplied Self-Context protocol to add a finding node"
-                " recording your computed result, with id arithmetic_result and parent g in a <graph> block."
+                " Before that final answer, use the supplied "
+                "Self-Context protocol to add a finding node"
+                " recording your computed result, with id "
+                "arithmetic_result and parent g in a <graph> "
+                "block."
             )
         body = {
             "model": model_dir.name,
@@ -389,7 +431,7 @@ async def live(args, report, out):
                     headers=dict(response.headers),
                     response=response.json(),
                 )
-                stats = await client.get("/treeflow/stats")
+                stats = await client.get("/self-context/stats")
                 case["stats"] = stats.json()
                 check(
                     report,
@@ -407,7 +449,7 @@ async def live(args, report, out):
                     isinstance(clean, str) and clean.strip() == "56",
                     clean,
                 )
-                sid = response.headers.get("x-treeflow-session")
+                sid = response.headers.get("x-self-context-session")
                 case["session_id"] = sid
                 session = app.state.store.get(sid) if sid else None
                 if session is not None:
@@ -498,6 +540,9 @@ async def live(args, report, out):
                         case["stats"].get("turns", 0) >= 1,
                         case["stats"],
                     )
+        # Native failure boundary must preserve results and accounting
+        # for any error.
+        # pylint: disable-next=broad-exception-caught
         except Exception:  # noqa: BLE001 - preserve failed probe evidence
             case["error"] = traceback.format_exc()
             check(report, f"{name}_completed", False, case["error"])
@@ -542,12 +587,14 @@ def parse_args(argv=None):
     parser.add_argument(
         "--load-in-8bit",
         action="store_true",
-        help="Explicit INT8 portability probe, not the paper's FP8 experiment configuration",
+        help="Explicit INT8 portability probe, not the "
+        "paper's FP8 experiment configuration",
     )
     parser.add_argument(
         "--repo-dir",
         type=Path,
-        help="Source checkout (e.g. uploaded staging root); otherwise use installed package",
+        help="Source checkout (e.g. uploaded staging "
+        "root); otherwise use installed package",
     )
     parser.add_argument(
         "--max-new-tokens",
@@ -568,7 +615,7 @@ def parse_args(argv=None):
 
 
 def main(argv=None):
-    """Run the probe and return nonzero if any live or engine assertion fails."""
+    """Run the probe; fail if any live or engine assertion fails."""
     args = parse_args(argv)
     out = Path(args.output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -582,10 +629,14 @@ def main(argv=None):
         "started": time.time(),
         "arguments": vars(args),
         "assertions": [],
-        "scope": "Live greedy CUDA model inference through real gateway; engine fold test is separate",
+        "scope": "Live greedy CUDA model inference through "
+        "real gateway; engine fold test is separate",
     }
     try:
         asyncio.run(live(args, report, out))
+    # Native failure boundary must preserve results and accounting for any
+    # error.
+    # pylint: disable-next=broad-exception-caught
     except Exception:  # noqa: BLE001 - report optional dependency/CUDA failures
         report["fatal_error"] = traceback.format_exc()
         check(report, "live_run_completed", False, report["fatal_error"])

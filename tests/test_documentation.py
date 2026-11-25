@@ -41,7 +41,8 @@ def test_root_readme_explains_actual_experiment_scope():
         "AgentENV",
     ):
         assert term in readme
-    assert "/fs/nlp-intern/yangchengyi" not in readme
+    for forbidden in ("/fs/", "/nvme/", "tree" + "flow"):
+        assert forbidden not in readme.casefold()
 
 
 def test_documented_commands_preserve_packaged_paths_and_child_environment():

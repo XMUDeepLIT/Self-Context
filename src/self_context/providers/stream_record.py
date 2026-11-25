@@ -8,14 +8,14 @@ import json
 from copy import deepcopy
 from dataclasses import dataclass, field
 
-from treeflow.proxy.adapters import commit_from_upstream_calls
-from treeflow.proxy.ptypes import TurnResult, UpstreamReply
-from treeflow.proxy.settings import (
+from self_context.engine.proxy.adapters import commit_from_upstream_calls
+from self_context.engine.proxy.ptypes import TurnResult, UpstreamReply
+from self_context.engine.proxy.settings import (
     ContextSettings,
     current_settings,
     use_settings,
 )
-from treeflow.proxy.sse import assemble_sse
+from self_context.engine.proxy.sse import assemble_sse
 
 
 def b64(data: bytes) -> str:
@@ -176,7 +176,7 @@ class StreamEvidence:
         # Import the full-record writer only when recording is enabled.
         # Avoid an engine/stream-evidence import cycle.
         # pylint: disable-next=import-outside-toplevel
-        from treeflow.proxy.pipeline import _full_record
+        from self_context.engine.proxy.pipeline import _full_record
 
         with use_settings(self.context_settings):
             _full_record(req, session, self.result(req, session, match), row)

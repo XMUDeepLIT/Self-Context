@@ -184,7 +184,7 @@ class BrowseCompAdapter(BenchmarkAdapter):
         )
         command = [
             sys.executable,
-            str(base / "run_bcp_v8_pod.py"),
+            str(base / "run_bcp.py"),
             "--model",
             MODELS[experiment.model],
             "--out",

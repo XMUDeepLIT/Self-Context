@@ -30,12 +30,27 @@ class _Lease:
     def release_if_done(self) -> None:
         if not self.released and self.owner_done and not self.pending:
             self.released = True
+            # Native adapter binds the canonical private tool
+            # contract unchanged.
+            # pylint: disable-next=protected-access
             self.pool._leases.remove(self)
+            # Native adapter binds the canonical private tool
+            # contract unchanged.
+            # pylint: disable-next=protected-access
             self.pool._slots.release()
+            # Native adapter binds the canonical private tool
+            # contract unchanged.
+            # pylint: disable-next=protected-access
             self.pool._emit(
                 "released", lease=self.number, metadata=self.metadata
             )
+            # Native adapter binds the canonical private tool
+            # contract unchanged.
+            # pylint: disable-next=protected-access
             if not self.pool._leases:
+                # Native adapter binds the canonical private
+                # tool contract unchanged.
+                # pylint: disable-next=protected-access
                 self.pool._drained.set()
 
 
@@ -67,7 +82,11 @@ class PhysicalToolPool:
         if self.observer:
             try:
                 self.observer({"event": event, "time": time.time(), **fields})
-            # Observer failures must not change lease ownership or release permits.
+            # Observer failures must not change lease ownership or
+            # release permits.
+            # Native failure boundary must preserve results and
+            # accounting for any error.
+            # pylint: disable-next=broad-exception-caught
             except Exception as exc:  # noqa: BLE001
                 # Instrumentation must not accidentally release physical work.
                 self.observer_errors.append(

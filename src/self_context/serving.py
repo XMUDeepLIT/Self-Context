@@ -8,7 +8,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .resources import resource_root
-from .runtime_configuration import METHOD_PROFILES, method_profile
+from .runtime_configuration import (
+    METHOD_PROFILES,
+    clean_launch_environment,
+    method_profile,
+)
 
 METHOD_MODES = {
     name: METHOD_PROFILES[name].mode
@@ -95,18 +99,14 @@ def environment(args, root: Path) -> dict:
     kept = {
         name: os.environ[name]
         for name in (
-            "TREEFLOW_UPSTREAM_KEY",
-            "TREEFLOW_UPSTREAM_TIMEOUT",
-            "TREEFLOW_UPSTREAM_RETRIES",
-            "TREEFLOW_UPSTREAM_EXTRA",
+            "SELF_CONTEXT_UPSTREAM_KEY",
+            "SELF_CONTEXT_UPSTREAM_TIMEOUT",
+            "SELF_CONTEXT_UPSTREAM_RETRIES",
+            "SELF_CONTEXT_UPSTREAM_EXTRA",
         )
         if name in os.environ
     }
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("TREEFLOW_", "REACT_"))
-    }
+    env = clean_launch_environment(os.environ)
     output = args.log_dir.absolute()
     env.update(
         method_profile(args.method).subprocess_environment(
@@ -117,20 +117,20 @@ def environment(args, root: Path) -> dict:
     env.update(
         {
             "SELF_CONTEXT_PROVIDER": args.provider,
-            "TREEFLOW_UPSTREAM": "real",
-            "TREEFLOW_UPSTREAM_URL": args.upstream.rstrip("/"),
-            "TREEFLOW_UPSTREAM_MODEL": args.model,
-            "TREEFLOW_UPSTREAM_KEY": kept.get(
-                "TREEFLOW_UPSTREAM_KEY", os.getenv("MODEL_API_KEY", "EMPTY")
+            "SELF_CONTEXT_UPSTREAM": "real",
+            "SELF_CONTEXT_UPSTREAM_URL": args.upstream.rstrip("/"),
+            "SELF_CONTEXT_UPSTREAM_MODEL": args.model,
+            "SELF_CONTEXT_UPSTREAM_KEY": kept.get(
+                "SELF_CONTEXT_UPSTREAM_KEY", os.getenv("MODEL_API_KEY", "EMPTY")
             ),
-            "TREEFLOW_MODE": METHOD_MODES[args.method],
-            "TREEFLOW_BUDGET": "0",
-            "TREEFLOW_WINDOW": str(args.context_window),
-            "TREEFLOW_TOKENIZER": str(args.tokenizer.absolute()),
-            "TREEFLOW_TRACE": str(output / "trace.jsonl"),
-            "TREEFLOW_TRACE_FULL": str(output / "trace.full.jsonl.gz"),
-            "TREEFLOW_AUDIT_DIR": str(output / "wire"),
-            "TREEFLOW_SESSION_FILE": str(output / "sessions.pkl"),
+            "SELF_CONTEXT_MODE": METHOD_MODES[args.method],
+            "SELF_CONTEXT_BUDGET": "0",
+            "SELF_CONTEXT_WINDOW": str(args.context_window),
+            "SELF_CONTEXT_TOKENIZER": str(args.tokenizer.absolute()),
+            "SELF_CONTEXT_TRACE": str(output / "trace.jsonl"),
+            "SELF_CONTEXT_TRACE_FULL": str(output / "trace.full.jsonl.gz"),
+            "SELF_CONTEXT_AUDIT_DIR": str(output / "wire"),
+            "SELF_CONTEXT_SESSION_FILE": str(output / "sessions.pkl"),
             "SLA_BASELINE_DIR": str(root / "baselines/sla"),
         }
     )
@@ -209,7 +209,7 @@ def run(argv=None):
     # pylint: disable=import-outside-toplevel
     import uvicorn
 
-    from treeflow.proxy.settings import use_settings
+    from self_context.engine.proxy.settings import use_settings
 
     from .gateway import GatewayConfig, create_app
     # pylint: enable=import-outside-toplevel

@@ -25,6 +25,14 @@ CREDENTIAL = re.compile(
     "-Za-z0-9_+/=-]{24,}['\\\"])"
 )
 WEIGHTS = {".safetensors", ".pt", ".pth", ".bin"}
+# Keep the retired identifier out of the source payload, including this gate.
+# Keep this sentinel assembled so the gate does not flag itself.
+RETIRED_IDENTIFIER = "".join(("tree", "flow"))  # noqa: FLY002
+INTERNAL_PATH = re.compile(r"/(?:fs|nvme)/[^\s\"'`]+")
+PRIVATE_ADDRESS = re.compile(
+    r"(?<![\d.])(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|"
+    r"172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?![\d.])"
+)
 
 
 class ReleaseProblem(TypedDict):
@@ -66,6 +74,13 @@ def inspect(root: Path) -> ReleaseReport:
         relative = path.relative_to(root)
         if any(part in IGNORED for part in relative.parts):
             continue
+        if RETIRED_IDENTIFIER in relative.as_posix().casefold():
+            problems.append(
+                {
+                    "path": str(relative),
+                    "reason": "Retired project identifier in path",
+                }
+            )
         if path.is_symlink():
             problems.append(
                 {"path": str(relative), "reason": "Symlink in source release"}
@@ -107,6 +122,23 @@ def inspect(root: Path) -> ReleaseReport:
         except (UnicodeDecodeError, OSError):
             continue
         for number, line in enumerate(text.splitlines(), 1):
+            if RETIRED_IDENTIFIER in line.casefold():
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "line": number,
+                        "reason": "Retired project identifier in text",
+                    }
+                )
+            if INTERNAL_PATH.search(line) or PRIVATE_ADDRESS.search(line):
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "line": number,
+                        "reason": "Internal infrastructure reference; value "
+                        "withheld",
+                    }
+                )
             if CREDENTIAL.search(line):
                 problems.append(
                     {

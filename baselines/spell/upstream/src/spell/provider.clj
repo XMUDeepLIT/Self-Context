@@ -2165,7 +2165,7 @@
 ;; ---------------------------------------------------------------------------
 ;; OpenAI-compatible Chat Completions tool-call provider (self-hosted vLLM/routers)
 ;; ---------------------------------------------------------------------------
-;; Added for the TreeFlow baseline runs (Qwen3.8-27B behind an OpenAI-compatible
+;; Added for the Self-Context baseline runs (Qwen3.8-27B behind an OpenAI-compatible
 ;; router that only serves non-streaming /v1/chat/completions). Same transport
 ;; contract as fireworks-tc's chat fallback: one mandatory `spell_suffix`
 ;; function call carries the Spell suffix. Configuration comes from env vars so

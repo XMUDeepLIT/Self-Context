@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parent
 ASSET_TREES = (
     "src",
     "baselines",
-    "ablations",
     "harnesses",
     "scripts",
     "tools",
@@ -25,6 +24,7 @@ ASSET_TREES = (
     "provenance",
     "vendor",
     "docs",
+    "assets",
     ".github",
 )
 ROOT_FILES = (
@@ -33,6 +33,7 @@ ROOT_FILES = (
     "CONTRIBUTING.md",
     ".env.example",
     ".gitignore",
+    ".gitattributes",
     "LICENSE",
     "NOTICE",
     "uv.lock",
@@ -41,6 +42,7 @@ ROOT_FILES = (
     "Makefile",
     "setup.py",
     "release_build.py",
+    "quick_start.py",
 )
 SUFFIXES = {
     ".py",
@@ -55,6 +57,7 @@ SUFFIXES = {
     ".clj",
     ".edn",
     ".spl",
+    ".svg",
 }
 EXTENSIONLESS = {
     "LICENSE",

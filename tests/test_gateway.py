@@ -6,13 +6,13 @@ import json
 import httpx
 import pytest
 
-from self_context.gateway import GatewayConfig, create_app
-from tests.protocol_builders import anthropic_reply, openai_reply, request_body
-from treeflow.proxy.settings import (
+from self_context.engine.proxy.settings import (
     ContextSettings,
     DeliverySettings,
     RuntimeSettings,
 )
+from self_context.gateway import GatewayConfig, create_app
+from tests.protocol_builders import anthropic_reply, openai_reply, request_body
 
 
 def run(coro):
@@ -221,14 +221,14 @@ def test_apps_isolated_and_invalid_safe(tmp_path):
 
 @pytest.mark.parametrize("harness", ["openai", "anthropic"])
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])
-def test_four_routes_execute_original_graph_pipeline(
+def test_four_routes_execute_native_graph_pipeline(
     harness, provider, tmp_path, monkeypatch
 ):
     seen = []
 
     def serve(request):
         seen.append(json.loads(request.content))
-        text = '<graph><node op="add" id="b1" type="belief" parents="g">Keep evidence</node></graph><commit>hello</commit>'
+        text = '<graph><node op="add" id="b1" type="belief" parents="g">Keep evidence</node></graph>hello'
         if provider == "openai":
             reply = openai_reply()
             reply["choices"][0]["message"]["content"] = text
@@ -247,7 +247,7 @@ def test_four_routes_execute_original_graph_pipeline(
             base_url="http://up/v1",
             model="actual",
             max_tokens=500,
-            default_mode="treeflow2",
+            default_mode="self_context",
             trace_path=str(tmp_path / "trace"),
         ),
         transport=httpx.MockTransport(serve),
@@ -269,9 +269,9 @@ def test_four_routes_execute_original_graph_pipeline(
             assert response.status_code == 200, response.text
             assert "Keep evidence" not in response.text
             assert "hello" in response.text
-            assert response.headers["x-treeflow-mode"] == "treeflow2"
+            assert response.headers["x-self-context-mode"] == "self_context"
             session = app.state.store.get(
-                response.headers["x-treeflow-session"]
+                response.headers["x-self-context-session"]
             )
             assert session.n_ops_applied == 1
             assert session.graph.nodes["b1"].content == "Keep evidence"
@@ -309,7 +309,7 @@ def test_native_method_tools_cross_both_boundaries(
             base_url="http://up/v1",
             model="actual",
             max_tokens=500,
-            default_mode="treeflow3",
+            default_mode="self_context",
             trace_path=str(tmp_path / "trace"),
         ),
         transport=httpx.MockTransport(serve),
@@ -346,7 +346,7 @@ def test_native_method_tools_cross_both_boundaries(
                     == "tool_1"
                 )
             session = app.state.store.get(
-                response.headers["x-treeflow-session"]
+                response.headers["x-self-context-session"]
             )
             assert session.graph.nodes["b1"].content == "Evidence"
 

@@ -198,8 +198,8 @@ async def relay_openai(req, body, backend, store, recorder, audit):
         close=finish_close,
         media_type="text/event-stream",
         headers={
-            "X-TreeFlow-Mode": "passthrough",
-            "X-TreeFlow-Session": session.session_id,
-            "X-TreeFlow-Match": match,
+            "X-Self-Context-Mode": "passthrough",
+            "X-Self-Context-Session": session.session_id,
+            "X-Self-Context-Match": match,
         },
     )

@@ -6,7 +6,7 @@
       "repository": null,
       "revision": null,
       "license": "Apache-2.0; project-owned Vanilla integration",
-      "implementation": "Proxy passthrough in src/self_context and src/treeflow"
+      "implementation": "Gateway passthrough in src/self_context and src/self_context/engine"
     },
     "sla": {
       "repository": "https://github.com/Alex-q-z/stateless-language-agents.git",
@@ -53,14 +53,35 @@
   },
   "files": [
     {
-      "path": "baselines/sla/sla_adapter.py",
-      "sha256": "032245e65d42733777c1132215be5cafe57bebdc687845fd794205e8da1d1bec",
-      "bytes": 11403
+      "path": "baselines/acm/LICENSE",
+      "sha256": "198bb2f1a8b4fdd7affabb3edefff24a82c70b0248f06cbc70f05d9c6970111b",
+      "bytes": 1089
     },
     {
-      "path": "baselines/sla/prompts_appendixE_verbatim.txt",
-      "sha256": "e5d5aa9dbc889aebcac06444fd61e5460fe7a2644c12211035bb60d371f72c6b",
-      "bytes": 29514
+      "path": "baselines/acm/adapter.py",
+      "sha256": "e9e7a6e374dae1dbef1018fc32621ea00fd93342a051c64cb71f0ef17142af87",
+      "bytes": 150
+    },
+    {
+      "path": "baselines/acm/payload/harbor_acm.py",
+      "sha256": "7d249f803fd4c1c37305d81d520983ed937700d82b62dafb55a941e526f15be8",
+      "bytes": 25241
+    },
+    {
+      "path": "baselines/acm/payload/harbor_hooked_agent.py",
+      "sha256": "51707e2519e3ded006c282e54ccd5439190ea9689a1b0482a12ace29c6c889fa",
+      "bytes": 21834
+    },
+    {
+      "path": "baselines/acm/policy.yaml",
+      "sha256": "c6332f85a20fac078dbd1b41a1ba3b02f260b544a234f44d6c0e64e4ee01accd",
+      "bytes": 1007,
+      "role": "ACM actor policy and budgets"
+    },
+    {
+      "path": "baselines/acm/react_acm.py",
+      "sha256": "1153d86571e1615485d24174d36e2e0e6788e4702018bddd95c9a676fa9106a5",
+      "bytes": 38737
     },
     {
       "path": "baselines/clm/LICENSE",
@@ -73,24 +94,19 @@
       "bytes": 599
     },
     {
-      "path": "baselines/clm/pyproject.toml",
-      "sha256": "8ea221d8bd3286ee7c7bda0ce93554ead71c090542c77ac07025bfe4d0c10223",
-      "bytes": 940
-    },
-    {
       "path": "baselines/clm/bcp_search_service.py",
-      "sha256": "22206f29abd06f9164d83a308a0d5e790fa825e3bf6c8d7128e41488222ca69a",
-      "bytes": 2385
-    },
-    {
-      "path": "baselines/clm/bcp_skill/_bcp_call.py",
-      "sha256": "d0fb6912996ede6d1044af389809679b918fc05de10897a67d627f02a71b54b0",
-      "bytes": 1100
+      "sha256": "3284ba974686dab37c97d66a736cd43c8ce76f1254de503a9a9ec7ab6b8ae680",
+      "bytes": 2642
     },
     {
       "path": "baselines/clm/bcp_skill/SKILL.md",
       "sha256": "5be379e657d3c33718bcb8884ebd56e2c47d50eb309e5ee6b132e5383cd01307",
       "bytes": 656
+    },
+    {
+      "path": "baselines/clm/bcp_skill/_bcp_call.py",
+      "sha256": "d0fb6912996ede6d1044af389809679b918fc05de10897a67d627f02a71b54b0",
+      "bytes": 1100
     },
     {
       "path": "baselines/clm/bcp_skill/finish",
@@ -114,14 +130,578 @@
       "origin": "Local patch against the pinned CLM revision"
     },
     {
+      "path": "baselines/clm/pyproject.toml",
+      "sha256": "8ea221d8bd3286ee7c7bda0ce93554ead71c090542c77ac07025bfe4d0c10223",
+      "bytes": 940
+    },
+    {
+      "path": "baselines/context_policies/__init__.py",
+      "sha256": "fd210c2623218ef91df07f531269e6480552e78c98042ff19bc18d72a2d58e64",
+      "bytes": 77
+    },
+    {
+      "path": "baselines/context_policies/controllers.py",
+      "sha256": "476a2015e6f76037329b28fd8425c63ca05d0bf7c6208cb3cf78c8a00a8c1129",
+      "bytes": 19489
+    },
+    {
+      "path": "baselines/context_policies/folding_bridge.py",
+      "sha256": "3384b03b67de4f0d484d5c1397ff8566e929c0b155286e049e634708d97a82e9",
+      "bytes": 31312
+    },
+    {
+      "path": "baselines/context_policies/native_bridge.py",
+      "sha256": "f32e2729f3f7e72ab403b56120b2e7be99505652f58982dd53241f45ddfb3478",
+      "bytes": 8032
+    },
+    {
+      "path": "baselines/context_policies/native_cli_evidence.py",
+      "sha256": "348736e8fcd777a0c498b3e8a3d15c4d8639a6e3b9c7c1cbabf53d7c964fef74",
+      "bytes": 4340
+    },
+    {
+      "path": "baselines/context_policies/openclaw.py",
+      "sha256": "429d35b492056319e135eca41401ed80e7f5722594507b35907332254688cff1",
+      "bytes": 2211
+    },
+    {
+      "path": "baselines/context_policies/run_bcp.py",
+      "sha256": "8cc3424c7b5f3ce0c7c9d2d1e88047333fa4d796d0d95f648e8746742683671c",
+      "bytes": 11629
+    },
+    {
+      "path": "baselines/folding/canonical_thread_tools.py",
+      "sha256": "45597ebee64e14b52e3ca12d88f6c9fc49d8177f3a2c6669468df16606ecb852",
+      "bytes": 1826
+    },
+    {
+      "path": "baselines/folding/native_bridge.py",
+      "sha256": "74fa1148fcf962f0ca96196fa6b299ef4b7961f283b7c4975b5d7f83b8f77a11",
+      "bytes": 808
+    },
+    {
+      "path": "baselines/folding/native_bridge_qc.py",
+      "sha256": "fb6b814e0750dc5329860b3f3ff543dc4a971b6f38d01570489613d54adb14af",
+      "bytes": 10904
+    },
+    {
+      "path": "baselines/folding/native_bridge_tb.py",
+      "sha256": "32e9338c99f39ff93fdd356851e333247a7ee55c2995812d6cb06a2c5b1c8477",
+      "bytes": 1020
+    },
+    {
+      "path": "baselines/folding/physical_tool_lease.py",
+      "sha256": "7a10f93707aa46dcddfc80f5e52dc6b4696b71de96197e0c9db196a25ce80863",
+      "bytes": 8151
+    },
+    {
+      "path": "baselines/folding/run_bcp.py",
+      "sha256": "5892374fc0829242a8823dc990544c9f362bde2a7e6559d3ee5a956926304881",
+      "bytes": 39426
+    },
+    {
+      "path": "baselines/folding/toy_example.txt",
+      "sha256": "60bb711af24cccfc0ee0b87861fa814f64f9382bb2ba25c9b61213fecd0c7b3c",
+      "bytes": 1940
+    },
+    {
+      "path": "baselines/folding/upstream/LICENSE",
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+      "bytes": 11356
+    },
+    {
+      "path": "baselines/folding/upstream/agents/fold_agent.py",
+      "sha256": "ec957861aeb3658c4e327968f0f8a70af6ff3bddf5c000b5a1972597f031683b",
+      "bytes": 19053
+    },
+    {
+      "path": "baselines/folding/upstream/agents/prompts.py",
+      "sha256": "adecdf4140d593a6cd7f0f56bbb0e5bc67e5f73e78f79a39c5a02788e5e2b421",
+      "bytes": 55227
+    },
+    {
+      "path": "baselines/folding/upstream/agents/react_agent.py",
+      "sha256": "f853bdc38c6b3e97d93f8d292bfba82325c83d951cfe87af38618031851d8a1f",
+      "bytes": 2808
+    },
+    {
+      "path": "baselines/folding/upstream/agents/search_example.py",
+      "sha256": "12d564933a15330c77a3bae1e9318b40db1c6f390ee9f16b2f823773c31e1976",
+      "bytes": 21699
+    },
+    {
+      "path": "baselines/folding/upstream/agents/tool_spec.py",
+      "sha256": "3cbb4a45969f0feaae4c3a7224323997dd7799ceeeb1edf2fec2677942200d6a",
+      "bytes": 14594
+    },
+    {
+      "path": "baselines/folding/upstream/agents/utils.py",
+      "sha256": "cd5bfcff325b2185e4d7ea514d91a25e8565ca366d557c1e314407c0dc92e702",
+      "bytes": 23106
+    },
+    {
+      "path": "baselines/folding/upstream/agents/verifier.py",
+      "sha256": "9a9c75637ecac4cb5561dc2c9b363bcfa18e1b1e6b38f5645a49c4284986a383",
+      "bytes": 2201
+    },
+    {
+      "path": "baselines/folding/upstream/envs/local_search.py",
+      "sha256": "1512ead5b06b9c7c97ee7e684922ec2f01efc65a5c6e0111bce205ce5d45ed50",
+      "bytes": 30143
+    },
+    {
+      "path": "baselines/folding/upstream/envs/repo_env.py",
+      "sha256": "079f3ce64d35497a0ea0ab5a7cbfa174296e98a056e1af2452ed732edabfa05f",
+      "bytes": 49632
+    },
+    {
+      "path": "baselines/folding/upstream/requirements.txt",
+      "sha256": "bfd54393f88cf0ba54a750af682e7d947462eb8216b7651ef1a79e9c176d6ee5",
+      "bytes": 371
+    },
+    {
+      "path": "baselines/mem1/adapters/openclaw_compaction_q36.py",
+      "sha256": "5f0a27832e8da0a27c95a3a2d8410ad953bfe8dfa8ae8fb7f4202a1ea2fdd945",
+      "bytes": 454
+    },
+    {
+      "path": "baselines/mem1/adapters/openclaw_compaction_q38.py",
+      "sha256": "8b63c001b79ab4a6bad7201dc2f2d8eddf8184ad950fccb49079b7181a3fe5ac",
+      "bytes": 454
+    },
+    {
+      "path": "baselines/mem1/adapters/openclaw_preflight.py",
+      "sha256": "6c0f617fb29edc84a220ee286e21044f04db5a2e8483cc37e7e18110b3824f40",
+      "bytes": 277
+    },
+    {
+      "path": "baselines/mem1/controllers.py",
+      "sha256": "dbe6962ca641058d4ed35d10f0220fddd1fa43337715b58adfd4352f02c838e2",
+      "bytes": 702
+    },
+    {
+      "path": "baselines/mem1/native_bridge.py",
+      "sha256": "f215f457b53e4d7b8c3fb33de30eda579f4226b4f8d6eb627577aa2234093642",
+      "bytes": 494
+    },
+    {
+      "path": "baselines/mem1/native_cli_evidence.py",
+      "sha256": "c9f662aac67e532142feb362e012062735a917c42f5aa77150e11ba678c0e516",
+      "bytes": 238
+    },
+    {
+      "path": "baselines/mem1/official/mem1_public/LICENSE",
+      "upstream_url": "https://raw.githubusercontent.com/MIT-MI/MEM1/7571dccad9cbabc95ac7f46de4998e48a5472a19/LICENSE",
+      "sha256": "f2dfa0d274559a8eda77670a01ad83bbafe6438c173599fad60ab6bfcecbc618",
+      "bytes": 1092,
+      "origin": "MIT-MI/MEM1 LICENSE at the pinned reference commit"
+    },
+    {
+      "path": "baselines/mem1/official/mem1_public/Mem1/inference/data_pipelines.py",
+      "sha256": "1ea805b4fe16754ffd3336a8cea94a73c484f9a72af42eda02c5b85c8c6a5be9",
+      "bytes": 7090
+    },
+    {
+      "path": "baselines/mem1/official/mem1_public/Mem1/inference/generate_rollout.py",
+      "sha256": "d5df150715e17a130540c93a5c8b6fec5e5203cbd8840bfa628bf2d4a5106d5c",
+      "bytes": 9645
+    },
+    {
+      "path": "baselines/mem1/official/mem1_public/Mem1/inference/models.py",
+      "sha256": "e5af59001d912fff4f71b728a9ff713098919cb54f3efb0141ea649a22899835",
+      "bytes": 8617
+    },
+    {
+      "path": "baselines/mem1/official/mem1_public/README.md",
+      "sha256": "5fea816f19f254a1ae7c2ab5d4d6e8b4ad1324ba764e237b1f95d1c7b48547d2",
+      "bytes": 6769
+    },
+    {
+      "path": "baselines/mem1/official/mem1_public/source_manifest.json",
+      "sha256": "d28522c7c390597750e13c914ed7392273259e4b2e46eebea3034add4a4a0a81",
+      "bytes": 1300
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/LICENSE",
+      "sha256": "36e5c28f4fce49bb69f06e71e63b2c4277c1993798e8da3f3f73c52b93980bce",
+      "bytes": 1068
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/NOTICE",
+      "sha256": "f02975fed3ea4b105be6c099ab6f88e97649aa383b841f287362caf19a7e2c8b",
+      "bytes": 1016
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/agent.py",
+      "sha256": "b15bef0a0630437eb7e51638e735bd2811ee0d8dc7999628efd04691de0b5d90",
+      "bytes": 28175
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/evaluation/browsecomp.py",
+      "sha256": "98408c57bb6da1d05faafd902c81f9ff95f3e7d9e2b0d2a7e10f9dfb31b2e6c4",
+      "bytes": 4482
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/prompts.py",
+      "sha256": "93e691d508bc0d5db427db2c69ac2075e7e87b84baa4a283f9b667d1cfb3961d",
+      "bytes": 7247
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/requirements.txt",
+      "sha256": "6be6c41122fc492aa37cd3eeffdc9a55867e7aa0c3f8e7017bbf4737b3a1daed",
+      "bytes": 859
+    },
+    {
+      "path": "baselines/mem1/official/selfcompact/utils.py",
+      "sha256": "844d13f99c84b34a109936b03c8c132da9dc6bc513d094bba5005af9ac92776b",
+      "bytes": 4773
+    },
+    {
+      "path": "baselines/mem1/run_bcp.py",
+      "sha256": "dc49065595e99413f18f3d6db8944f92f60fece8f7cd15a6a35878ca21f29020",
+      "bytes": 361
+    },
+    {
+      "path": "baselines/mem1/source_manifest.json",
+      "sha256": "d28522c7c390597750e13c914ed7392273259e4b2e46eebea3034add4a4a0a81",
+      "bytes": 1300
+    },
+    {
+      "path": "baselines/selfcompact/adapters/openclaw_compaction_q36.py",
+      "sha256": "5f0a27832e8da0a27c95a3a2d8410ad953bfe8dfa8ae8fb7f4202a1ea2fdd945",
+      "bytes": 454
+    },
+    {
+      "path": "baselines/selfcompact/adapters/openclaw_compaction_q38.py",
+      "sha256": "8b63c001b79ab4a6bad7201dc2f2d8eddf8184ad950fccb49079b7181a3fe5ac",
+      "bytes": 454
+    },
+    {
+      "path": "baselines/selfcompact/adapters/openclaw_preflight.py",
+      "sha256": "6c0f617fb29edc84a220ee286e21044f04db5a2e8483cc37e7e18110b3824f40",
+      "bytes": 277
+    },
+    {
+      "path": "baselines/selfcompact/controllers.py",
+      "sha256": "dbe6962ca641058d4ed35d10f0220fddd1fa43337715b58adfd4352f02c838e2",
+      "bytes": 702
+    },
+    {
+      "path": "baselines/selfcompact/native_bridge.py",
+      "sha256": "f215f457b53e4d7b8c3fb33de30eda579f4226b4f8d6eb627577aa2234093642",
+      "bytes": 494
+    },
+    {
+      "path": "baselines/selfcompact/native_cli_evidence.py",
+      "sha256": "c9f662aac67e532142feb362e012062735a917c42f5aa77150e11ba678c0e516",
+      "bytes": 238
+    },
+    {
+      "path": "baselines/selfcompact/official/mem1_public/LICENSE",
+      "upstream_url": "https://raw.githubusercontent.com/MIT-MI/MEM1/7571dccad9cbabc95ac7f46de4998e48a5472a19/LICENSE",
+      "sha256": "f2dfa0d274559a8eda77670a01ad83bbafe6438c173599fad60ab6bfcecbc618",
+      "bytes": 1092,
+      "origin": "MIT-MI/MEM1 LICENSE at the pinned reference commit"
+    },
+    {
+      "path": "baselines/selfcompact/official/mem1_public/Mem1/inference/data_pipelines.py",
+      "sha256": "1ea805b4fe16754ffd3336a8cea94a73c484f9a72af42eda02c5b85c8c6a5be9",
+      "bytes": 7090
+    },
+    {
+      "path": "baselines/selfcompact/official/mem1_public/Mem1/inference/generate_rollout.py",
+      "sha256": "d5df150715e17a130540c93a5c8b6fec5e5203cbd8840bfa628bf2d4a5106d5c",
+      "bytes": 9645
+    },
+    {
+      "path": "baselines/selfcompact/official/mem1_public/Mem1/inference/models.py",
+      "sha256": "e5af59001d912fff4f71b728a9ff713098919cb54f3efb0141ea649a22899835",
+      "bytes": 8617
+    },
+    {
+      "path": "baselines/selfcompact/official/mem1_public/README.md",
+      "sha256": "5fea816f19f254a1ae7c2ab5d4d6e8b4ad1324ba764e237b1f95d1c7b48547d2",
+      "bytes": 6769
+    },
+    {
+      "path": "baselines/selfcompact/official/mem1_public/source_manifest.json",
+      "sha256": "d28522c7c390597750e13c914ed7392273259e4b2e46eebea3034add4a4a0a81",
+      "bytes": 1300
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/LICENSE",
+      "sha256": "36e5c28f4fce49bb69f06e71e63b2c4277c1993798e8da3f3f73c52b93980bce",
+      "bytes": 1068
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/NOTICE",
+      "sha256": "f02975fed3ea4b105be6c099ab6f88e97649aa383b841f287362caf19a7e2c8b",
+      "bytes": 1016
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/agent.py",
+      "sha256": "b15bef0a0630437eb7e51638e735bd2811ee0d8dc7999628efd04691de0b5d90",
+      "bytes": 28175
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/evaluation/browsecomp.py",
+      "sha256": "98408c57bb6da1d05faafd902c81f9ff95f3e7d9e2b0d2a7e10f9dfb31b2e6c4",
+      "bytes": 4482
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/prompts.py",
+      "sha256": "93e691d508bc0d5db427db2c69ac2075e7e87b84baa4a283f9b667d1cfb3961d",
+      "bytes": 7247
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/requirements.txt",
+      "sha256": "6be6c41122fc492aa37cd3eeffdc9a55867e7aa0c3f8e7017bbf4737b3a1daed",
+      "bytes": 859
+    },
+    {
+      "path": "baselines/selfcompact/official/selfcompact/utils.py",
+      "sha256": "844d13f99c84b34a109936b03c8c132da9dc6bc513d094bba5005af9ac92776b",
+      "bytes": 4773
+    },
+    {
+      "path": "baselines/selfcompact/run_bcp.py",
+      "sha256": "dc49065595e99413f18f3d6db8944f92f60fece8f7cd15a6a35878ca21f29020",
+      "bytes": 361
+    },
+    {
+      "path": "baselines/sla/prompts_appendixE_verbatim.txt",
+      "sha256": "e5d5aa9dbc889aebcac06444fd61e5460fe7a2644c12211035bb60d371f72c6b",
+      "bytes": 29514
+    },
+    {
+      "path": "baselines/sla/sla_adapter.py",
+      "sha256": "1db6b4920a602a24925861ed9bf7f2d3e24761148958846e040f574612a3a2e6",
+      "bytes": 11590
+    },
+    {
+      "path": "baselines/spell/bcp/bcp-tc.agent.edn",
+      "sha256": "5a7573ee513e250bbce17098a0bc720ca6b54312050bd1c0975147b0258fb8ab",
+      "bytes": 694
+    },
+    {
+      "path": "baselines/spell/bcp/bcp.clj",
+      "sha256": "e824fd179aea614cfcc2e2f501927bca868ed3c8809d8dbaaf78cded9a387dcd",
+      "bytes": 6182
+    },
+    {
+      "path": "baselines/spell/bcp/llmrouter/window.py",
+      "sha256": "a097170e44a41372edaab329e330855570a3eece24956feddd55667334dae094",
+      "bytes": 586
+    },
+    {
+      "path": "baselines/spell/bcp/run_spell_bcp.py",
+      "sha256": "42d6b34d256b76a902ad3bbbb90b4807e327d93a03e02c51dba9b2129628cd19",
+      "bytes": 774
+    },
+    {
+      "path": "baselines/spell/bcp/run_spell_bcp_q36.py",
+      "sha256": "0b94d743b7ade14d4e7b2574aa3dc255979626a771b3285447b4fb05ed8104b9",
+      "bytes": 1204
+    },
+    {
+      "path": "baselines/spell/bcp/spell-bench-local",
+      "sha256": "36c2340ec9a263c844a95188366afd53500548f454c7a93537c1ab1441e0da50",
+      "bytes": 441
+    },
+    {
+      "path": "baselines/spell/bcp/spell_bcp_runtime.py",
+      "sha256": "1eb032a90d493f3531f74809afeddcd67a1a29c8202225f14a2059107b069899",
+      "bytes": 22132
+    },
+    {
+      "path": "baselines/spell/bcp/window_gate.py",
+      "sha256": "7082f87d3bf7db7e4e4317e5baeda47c6fac708c003392d597fdb38b31c45c26",
+      "bytes": 6675
+    },
+    {
+      "path": "baselines/spell/build_bundle.sh",
+      "sha256": "0a6968444f75e09925f39759147eba08ea435a2478bb2c66be0aaba3ed04b090",
+      "bytes": 2741
+    },
+    {
+      "path": "baselines/spell/spell_tb_agent.py",
+      "sha256": "2b8ea4baaba9b83cab5b68ca2fe3f79667c259c9cf67842ad98dfee190bf0cf9",
+      "bytes": 9419
+    },
+    {
       "path": "baselines/spell/upstream/LICENSE",
       "sha256": "09c805610fc070f64a036d6bc3d92601e7cbbfe396847a057b0d273bfe37688e",
       "bytes": 1074
     },
     {
+      "path": "baselines/spell/upstream/config/AGENTS.md",
+      "sha256": "5705ac4754df3631b252af4312f11c294e1e1ad416c3f4f78ccd83c820e7010d",
+      "bytes": 7033
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/base-msg.agent.edn",
+      "sha256": "9d2c0377d6afd5326d3efabc575d181b1d9fd06c8372917c23e030e6aaba3da6",
+      "bytes": 297
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/base-pf.agent.edn",
+      "sha256": "2df13b9272da53162537f5a485a6d358ce87eee8b7495be0d39623cd554fa4a8",
+      "bytes": 294
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/base-tc.agent.edn",
+      "sha256": "dff04c2405a159d61283cd8677a3809a19d1071293ac014134eef3f1ab9d4b4c",
+      "bytes": 275
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/cli.agent.edn",
+      "sha256": "4bb6afdb7db62cccc570a5c5e12c6de7bf13f0fd216e395a4c23ec43195f5e15",
+      "bytes": 483
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/explore.agent.edn",
+      "sha256": "e00fd8790e1359e67b116e08145dbc6e270dd8b5b934249cecc3131b6bea8d66",
+      "bytes": 161
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/io-msg.agent.edn",
+      "sha256": "29aefb2a23a85311d8f39eb850da9ec53faad68f4d7669b956ed4a57871ee223",
+      "bytes": 396
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/io-pf.agent.edn",
+      "sha256": "372c1a4b14537767a4fd4bbebe16da6ec8441ea22a45d4dbd8028d1b812de5ad",
+      "bytes": 394
+    },
+    {
+      "path": "baselines/spell/upstream/config/agent-profiles/io-tc.agent.edn",
+      "sha256": "662867d2febfabd9e88dae6201505969ea83a0918ebd0eb8dfb9ced8d27dd453",
+      "bytes": 455
+    },
+    {
+      "path": "baselines/spell/upstream/config/mcp-servers/example.mcp.edn",
+      "sha256": "9a8e342a1d854ee1a39ef2ad8bcfcbf7c97a772455cbd4550a5c133cd574d49c",
+      "bytes": 227
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/anthropic-pf.edn",
+      "sha256": "3f64f6abdddee38b5e97fa5f9ec4784688704140b7a95939dfbcd8d8ac81f953",
+      "bytes": 177
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/anthropic-tc.edn",
+      "sha256": "caa12280ebfbf42cafb98a5321c4432ddbf8dccd49b52df2f44979e7ed13488d",
+      "bytes": 177
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/codex-tc.edn",
+      "sha256": "3c6face83af8a4e4059d0d3d93d5fecf1185ba9e10e9a94c580b12e60dabc92b",
+      "bytes": 253
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/fireworks-tc.edn",
+      "sha256": "ac1ca99808b7aceb89857c38a90e0bcd451bd9498a32b7d4dd6552887a1c78cf",
+      "bytes": 251
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/fireworks.edn",
+      "sha256": "0aaf592e9abf892da2058bdf9c949d06d01778298248987521a5c4138a6a3dee",
+      "bytes": 263
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/ollama.edn",
+      "sha256": "5d54cbca2be42c218ce7fb94713c68893782b83e93531930a95a9b36a907fb91",
+      "bytes": 130
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/openai-chat-tc.edn",
+      "sha256": "e57c0e57a1f882e6861648b778bfa77a9aac42c5d1e2512b8b6035d1a2e444b3",
+      "bytes": 170
+    },
+    {
+      "path": "baselines/spell/upstream/config/model-profiles/openai-tc.edn",
+      "sha256": "5e73353032690ef06481e8a9f752d5a011bc97f8bb5df8c964c1ef3d9815ac5f",
+      "bytes": 246
+    },
+    {
+      "path": "baselines/spell/upstream/config/prompts/sysprompt-message.txt",
+      "sha256": "a65bd50d2fea543381f458e29f6f33c486dea1a8c8f3e13c6a0e294be3e3269d",
+      "bytes": 23630
+    },
+    {
+      "path": "baselines/spell/upstream/config/prompts/sysprompt-prefill.txt",
+      "sha256": "492d99e9836d385411d2993602ef7714d5107b224d881b437589505010ea91f9",
+      "bytes": 23830
+    },
+    {
+      "path": "baselines/spell/upstream/config/prompts/sysprompt-toolcall.txt",
+      "sha256": "40953b2b944e3bdaf50dec280167446692e81f284a1a435f504558bdc9d7c1c2",
+      "bytes": 24806
+    },
+    {
+      "path": "baselines/spell/upstream/config/spl-lib/modules/mailing-list.spl",
+      "sha256": "f61e486afcb558533419988d086bb7a801a72e3bd3e1021b841f428994224dce",
+      "bytes": 22421
+    },
+    {
+      "path": "baselines/spell/upstream/config/spl-lib/modules/relay.spl",
+      "sha256": "6b6d466e879cd55c56380591605e2e4463465bd02f2db98849e477060ab62189",
+      "bytes": 10104
+    },
+    {
+      "path": "baselines/spell/upstream/config/web.edn",
+      "sha256": "f788190173a51cbc6ff0d4016e44d5fe7f4b8551a42c33c34fa6b1a6fc6f11fb",
+      "bytes": 450
+    },
+    {
+      "path": "baselines/spell/upstream/data/pricing.edn",
+      "sha256": "2ca67b32c4b50c32fe631c28b8ffedd84faa7083519fb6a83ed990934ea852a0",
+      "bytes": 5537
+    },
+    {
       "path": "baselines/spell/upstream/deps.edn",
       "sha256": "9a4ef71ac5ff2a9aef951cf839408547fdd2a4ae30db59179ea8c33932189ff5",
       "bytes": 5342
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/.spell-skills-root",
+      "sha256": "1f157e72679210972d4f4bc896489349927bb1485bcef4d652424e0871746083",
+      "bytes": 43
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/coding/SKILL.md",
+      "sha256": "a51be3c192b0fb174a0b39d5725e0c17dc202db97c3ec7f545e6f05d950633d2",
+      "bytes": 10264
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/context-efficiency/SKILL.md",
+      "sha256": "6253be694834c9b83a9d57ff550acc9d298c9b8b1cd3bb5c0f677f1c1ac1235b",
+      "bytes": 13669
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/mailing-list/SKILL.md",
+      "sha256": "f1540b9d20db6698b3828ba85ca6ac1f3a0d86bb8bd3daf62ffe76e78c9c19e5",
+      "bytes": 10208
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/spell-api-and-cli/SKILL.md",
+      "sha256": "d1acd1a25a99d8d1544c7f1ede54a73a5608e3f66e4da0d3344648a455136d31",
+      "bytes": 2728
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/spell-custom-agents/SKILL.md",
+      "sha256": "480ffb7903e94f09beced97c285b9e2b8a0d3294d50f0d0ef00f3c3988deb9df",
+      "bytes": 5368
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/spell-developer/SKILL.md",
+      "sha256": "69a41992801d88b2eadd6ee09ce5d428acfdf9d254a716f0b93a7aeefeb177a7",
+      "bytes": 4387
+    },
+    {
+      "path": "baselines/spell/upstream/resources/skills/spell-setup/SKILL.md",
+      "sha256": "c22154ca1b59f19cf2e08b1c7f7e897cb1a4e09d9b50c5b16b37259df3e0a2dd",
+      "bytes": 2721
     },
     {
       "path": "baselines/spell/upstream/src/auth/core.clj",
@@ -285,8 +865,8 @@
     },
     {
       "path": "baselines/spell/upstream/src/spell/provider.clj",
-      "sha256": "6c09e9b52ab06aca424642d76f62a1517f950d7aa268550ad3f5a7d9dcee14e5",
-      "bytes": 132138
+      "sha256": "9930896b4bc8a097d8367b60db84c97a00f87e62a8fdba9051bfba7311804d77",
+      "bytes": 132142
     },
     {
       "path": "baselines/spell/upstream/src/spell/recovery.clj",
@@ -327,606 +907,6 @@
       "path": "baselines/spell/upstream/src/spell/web.clj",
       "sha256": "2f4fb376db806f59ba8742dddd1863b92361cd5fa55e6d93a5c17a20d066a431",
       "bytes": 18608
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/.spell-skills-root",
-      "sha256": "1f157e72679210972d4f4bc896489349927bb1485bcef4d652424e0871746083",
-      "bytes": 43
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/coding/SKILL.md",
-      "sha256": "a51be3c192b0fb174a0b39d5725e0c17dc202db97c3ec7f545e6f05d950633d2",
-      "bytes": 10264
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/context-efficiency/SKILL.md",
-      "sha256": "6253be694834c9b83a9d57ff550acc9d298c9b8b1cd3bb5c0f677f1c1ac1235b",
-      "bytes": 13669
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/mailing-list/SKILL.md",
-      "sha256": "f1540b9d20db6698b3828ba85ca6ac1f3a0d86bb8bd3daf62ffe76e78c9c19e5",
-      "bytes": 10208
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/spell-api-and-cli/SKILL.md",
-      "sha256": "d1acd1a25a99d8d1544c7f1ede54a73a5608e3f66e4da0d3344648a455136d31",
-      "bytes": 2728
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/spell-custom-agents/SKILL.md",
-      "sha256": "480ffb7903e94f09beced97c285b9e2b8a0d3294d50f0d0ef00f3c3988deb9df",
-      "bytes": 5368
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/spell-developer/SKILL.md",
-      "sha256": "69a41992801d88b2eadd6ee09ce5d428acfdf9d254a716f0b93a7aeefeb177a7",
-      "bytes": 4387
-    },
-    {
-      "path": "baselines/spell/upstream/resources/skills/spell-setup/SKILL.md",
-      "sha256": "c22154ca1b59f19cf2e08b1c7f7e897cb1a4e09d9b50c5b16b37259df3e0a2dd",
-      "bytes": 2721
-    },
-    {
-      "path": "baselines/spell/upstream/config/AGENTS.md",
-      "sha256": "5705ac4754df3631b252af4312f11c294e1e1ad416c3f4f78ccd83c820e7010d",
-      "bytes": 7033
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/base-msg.agent.edn",
-      "sha256": "9d2c0377d6afd5326d3efabc575d181b1d9fd06c8372917c23e030e6aaba3da6",
-      "bytes": 297
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/base-pf.agent.edn",
-      "sha256": "2df13b9272da53162537f5a485a6d358ce87eee8b7495be0d39623cd554fa4a8",
-      "bytes": 294
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/base-tc.agent.edn",
-      "sha256": "dff04c2405a159d61283cd8677a3809a19d1071293ac014134eef3f1ab9d4b4c",
-      "bytes": 275
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/cli.agent.edn",
-      "sha256": "4bb6afdb7db62cccc570a5c5e12c6de7bf13f0fd216e395a4c23ec43195f5e15",
-      "bytes": 483
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/explore.agent.edn",
-      "sha256": "e00fd8790e1359e67b116e08145dbc6e270dd8b5b934249cecc3131b6bea8d66",
-      "bytes": 161
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/io-msg.agent.edn",
-      "sha256": "29aefb2a23a85311d8f39eb850da9ec53faad68f4d7669b956ed4a57871ee223",
-      "bytes": 396
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/io-pf.agent.edn",
-      "sha256": "372c1a4b14537767a4fd4bbebe16da6ec8441ea22a45d4dbd8028d1b812de5ad",
-      "bytes": 394
-    },
-    {
-      "path": "baselines/spell/upstream/config/agent-profiles/io-tc.agent.edn",
-      "sha256": "662867d2febfabd9e88dae6201505969ea83a0918ebd0eb8dfb9ced8d27dd453",
-      "bytes": 455
-    },
-    {
-      "path": "baselines/spell/upstream/config/mcp-servers/example.mcp.edn",
-      "sha256": "9a8e342a1d854ee1a39ef2ad8bcfcbf7c97a772455cbd4550a5c133cd574d49c",
-      "bytes": 227
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/anthropic-pf.edn",
-      "sha256": "3f64f6abdddee38b5e97fa5f9ec4784688704140b7a95939dfbcd8d8ac81f953",
-      "bytes": 177
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/anthropic-tc.edn",
-      "sha256": "caa12280ebfbf42cafb98a5321c4432ddbf8dccd49b52df2f44979e7ed13488d",
-      "bytes": 177
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/codex-tc.edn",
-      "sha256": "3c6face83af8a4e4059d0d3d93d5fecf1185ba9e10e9a94c580b12e60dabc92b",
-      "bytes": 253
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/fireworks-tc.edn",
-      "sha256": "ac1ca99808b7aceb89857c38a90e0bcd451bd9498a32b7d4dd6552887a1c78cf",
-      "bytes": 251
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/fireworks.edn",
-      "sha256": "0aaf592e9abf892da2058bdf9c949d06d01778298248987521a5c4138a6a3dee",
-      "bytes": 263
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/ollama.edn",
-      "sha256": "5d54cbca2be42c218ce7fb94713c68893782b83e93531930a95a9b36a907fb91",
-      "bytes": 130
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/openai-chat-tc.edn",
-      "sha256": "e57c0e57a1f882e6861648b778bfa77a9aac42c5d1e2512b8b6035d1a2e444b3",
-      "bytes": 170
-    },
-    {
-      "path": "baselines/spell/upstream/config/model-profiles/openai-tc.edn",
-      "sha256": "5e73353032690ef06481e8a9f752d5a011bc97f8bb5df8c964c1ef3d9815ac5f",
-      "bytes": 246
-    },
-    {
-      "path": "baselines/spell/upstream/config/prompts/sysprompt-message.txt",
-      "sha256": "a65bd50d2fea543381f458e29f6f33c486dea1a8c8f3e13c6a0e294be3e3269d",
-      "bytes": 23630
-    },
-    {
-      "path": "baselines/spell/upstream/config/prompts/sysprompt-prefill.txt",
-      "sha256": "492d99e9836d385411d2993602ef7714d5107b224d881b437589505010ea91f9",
-      "bytes": 23830
-    },
-    {
-      "path": "baselines/spell/upstream/config/prompts/sysprompt-toolcall.txt",
-      "sha256": "40953b2b944e3bdaf50dec280167446692e81f284a1a435f504558bdc9d7c1c2",
-      "bytes": 24806
-    },
-    {
-      "path": "baselines/spell/upstream/config/spl-lib/modules/mailing-list.spl",
-      "sha256": "f61e486afcb558533419988d086bb7a801a72e3bd3e1021b841f428994224dce",
-      "bytes": 22421
-    },
-    {
-      "path": "baselines/spell/upstream/config/spl-lib/modules/relay.spl",
-      "sha256": "6b6d466e879cd55c56380591605e2e4463465bd02f2db98849e477060ab62189",
-      "bytes": 10104
-    },
-    {
-      "path": "baselines/spell/upstream/config/web.edn",
-      "sha256": "f788190173a51cbc6ff0d4016e44d5fe7f4b8551a42c33c34fa6b1a6fc6f11fb",
-      "bytes": 450
-    },
-    {
-      "path": "baselines/spell/upstream/data/pricing.edn",
-      "sha256": "2ca67b32c4b50c32fe631c28b8ffedd84faa7083519fb6a83ed990934ea852a0",
-      "bytes": 5537
-    },
-    {
-      "path": "baselines/spell/spell_tb_agent.py",
-      "sha256": "0cb304bb681f99b5fd4fba8a7c1e54d810cc0efc06b552cec1f2a9eb4db053f1",
-      "bytes": 9053
-    },
-    {
-      "path": "baselines/spell/build_bundle.sh",
-      "sha256": "0a6968444f75e09925f39759147eba08ea435a2478bb2c66be0aaba3ed04b090",
-      "bytes": 2741
-    },
-    {
-      "path": "baselines/spell/bcp/bcp.clj",
-      "sha256": "ab13c1afe66b18c3034ac7ef11739b16a374cde8a858c96ca3c70fd4a42651a3",
-      "bytes": 6174
-    },
-    {
-      "path": "baselines/spell/bcp/bcp-tc.agent.edn",
-      "sha256": "5a7573ee513e250bbce17098a0bc720ca6b54312050bd1c0975147b0258fb8ab",
-      "bytes": 694
-    },
-    {
-      "path": "baselines/spell/bcp/run_spell_bcp.py",
-      "sha256": "352bf6714e2e8425aa5acfdc6873009efb4c0962914b625b396eb10c470c5703",
-      "bytes": 756
-    },
-    {
-      "path": "baselines/spell/bcp/run_spell_bcp_q36.py",
-      "sha256": "70f026d4ea70cb90b91ea49ab55136b37b40ca5418d7fcec691f6a66be43d53c",
-      "bytes": 1186
-    },
-    {
-      "path": "baselines/spell/bcp/window_gate.py",
-      "sha256": "b7136425ce1d8994047b09806a5fade89affe55b2c159e47de08b28221311180",
-      "bytes": 6082
-    },
-    {
-      "path": "baselines/spell/bcp/spell-bench-local",
-      "sha256": "36c2340ec9a263c844a95188366afd53500548f454c7a93537c1ab1441e0da50",
-      "bytes": 441
-    },
-    {
-      "path": "baselines/acm/adapter.py",
-      "sha256": "e9e7a6e374dae1dbef1018fc32621ea00fd93342a051c64cb71f0ef17142af87",
-      "bytes": 150
-    },
-    {
-      "path": "baselines/acm/react_acm.py",
-      "sha256": "77e51bfc53d0c16bd21269e987cafc12e78fff2874a573f4bda8547fa6e7c5b7",
-      "bytes": 33699
-    },
-    {
-      "path": "baselines/acm/payload/harbor_acm.py",
-      "sha256": "4bea482fc9044632a89b63171c00677e20445a7479e4f55815cb384a1c8496e8",
-      "bytes": 23191
-    },
-    {
-      "path": "baselines/acm/payload/harbor_hooked_agent.py",
-      "sha256": "501286900c9965a9889411e28054064fe13db9ee8e8cac9b0be4f7a5c2faf77c",
-      "bytes": 20620
-    },
-    {
-      "path": "baselines/acm/LICENSE",
-      "sha256": "198bb2f1a8b4fdd7affabb3edefff24a82c70b0248f06cbc70f05d9c6970111b",
-      "bytes": 1089
-    },
-    {
-      "path": "baselines/spell/bcp/llmrouter/window.py",
-      "sha256": "a097170e44a41372edaab329e330855570a3eece24956feddd55667334dae094",
-      "bytes": 586
-    },
-    {
-      "path": "baselines/folding/run_bcp_v5.py",
-      "sha256": "cc0db4721db5efc5b65f9859a229732d2731001878e61f55ecead0938aa57b0e",
-      "bytes": 29195
-    },
-    {
-      "path": "baselines/folding/run_bcp_v6.py",
-      "sha256": "3dfac230ef4689591c5b71641bfc2a518d44aeb4af6a8018789ad3dbc017f2eb",
-      "bytes": 5614
-    },
-    {
-      "path": "baselines/folding/run_bcp_v7_pod.py",
-      "sha256": "9e8784b8e7c1417bf6edb9273caa55fc249df06156c1568bcbb5bec2e427bcfa",
-      "bytes": 2915
-    },
-    {
-      "path": "baselines/folding/run_bcp_v8_pod.py",
-      "sha256": "e22fa943f24bb30c02d2f7bc8f13989b5fd5ed742c2a17c3be70e8c532b5fadd",
-      "bytes": 980
-    },
-    {
-      "path": "baselines/folding/canonical_thread_tools.py",
-      "sha256": "0b6ed0a827e045e9b5bda58041e3c3ff90493ec7b28ec21c79fce6ded96436d9",
-      "bytes": 1234
-    },
-    {
-      "path": "baselines/folding/physical_tool_lease.py",
-      "sha256": "7a5d26522fb6272756cf18fe148e1118f767aa8013eede84cd49bcf3706b6c00",
-      "bytes": 7223
-    },
-    {
-      "path": "baselines/folding/native_bridge.py",
-      "sha256": "74fa1148fcf962f0ca96196fa6b299ef4b7961f283b7c4975b5d7f83b8f77a11",
-      "bytes": 808
-    },
-    {
-      "path": "baselines/folding/native_bridge_qc_v4.py",
-      "sha256": "e421ccdce7714ab1502a5e3c7083afc6667e519bf68861fa4a3dccf7528efc0e",
-      "bytes": 5898
-    },
-    {
-      "path": "baselines/folding/native_bridge_qc_aux1031.py",
-      "sha256": "97dee3e4c3aeb2f7fed0de2a21bb7912c93a3fcc30c12f64a64b489ab5934f7b",
-      "bytes": 5238
-    },
-    {
-      "path": "baselines/folding/native_bridge_tb_binding1101.py",
-      "sha256": "32e9338c99f39ff93fdd356851e333247a7ee55c2995812d6cb06a2c5b1c8477",
-      "bytes": 1020
-    },
-    {
-      "path": "baselines/folding/toy_example.txt",
-      "sha256": "60bb711af24cccfc0ee0b87861fa814f64f9382bb2ba25c9b61213fecd0c7b3c",
-      "bytes": 1940
-    },
-    {
-      "path": "baselines/folding/upstream/agents/fold_agent.py",
-      "sha256": "ec957861aeb3658c4e327968f0f8a70af6ff3bddf5c000b5a1972597f031683b",
-      "bytes": 19053
-    },
-    {
-      "path": "baselines/folding/upstream/agents/prompts.py",
-      "sha256": "adecdf4140d593a6cd7f0f56bbb0e5bc67e5f73e78f79a39c5a02788e5e2b421",
-      "bytes": 55227
-    },
-    {
-      "path": "baselines/folding/upstream/agents/react_agent.py",
-      "sha256": "f853bdc38c6b3e97d93f8d292bfba82325c83d951cfe87af38618031851d8a1f",
-      "bytes": 2808
-    },
-    {
-      "path": "baselines/folding/upstream/agents/search_example.py",
-      "sha256": "12d564933a15330c77a3bae1e9318b40db1c6f390ee9f16b2f823773c31e1976",
-      "bytes": 21699
-    },
-    {
-      "path": "baselines/folding/upstream/agents/tool_spec.py",
-      "sha256": "3cbb4a45969f0feaae4c3a7224323997dd7799ceeeb1edf2fec2677942200d6a",
-      "bytes": 14594
-    },
-    {
-      "path": "baselines/folding/upstream/agents/utils.py",
-      "sha256": "cd5bfcff325b2185e4d7ea514d91a25e8565ca366d557c1e314407c0dc92e702",
-      "bytes": 23106
-    },
-    {
-      "path": "baselines/folding/upstream/agents/verifier.py",
-      "sha256": "9a9c75637ecac4cb5561dc2c9b363bcfa18e1b1e6b38f5645a49c4284986a383",
-      "bytes": 2201
-    },
-    {
-      "path": "baselines/folding/upstream/envs/local_search.py",
-      "sha256": "1512ead5b06b9c7c97ee7e684922ec2f01efc65a5c6e0111bce205ce5d45ed50",
-      "bytes": 30143
-    },
-    {
-      "path": "baselines/folding/upstream/envs/repo_env.py",
-      "sha256": "079f3ce64d35497a0ea0ab5a7cbfa174296e98a056e1af2452ed732edabfa05f",
-      "bytes": 49632
-    },
-    {
-      "path": "baselines/folding/upstream/LICENSE",
-      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
-      "bytes": 11356
-    },
-    {
-      "path": "baselines/folding/upstream/requirements.txt",
-      "sha256": "bfd54393f88cf0ba54a750af682e7d947462eb8216b7651ef1a79e9c176d6ee5",
-      "bytes": 371
-    },
-    {
-      "path": "baselines/selfcompact/controllers.py",
-      "sha256": "dbe6962ca641058d4ed35d10f0220fddd1fa43337715b58adfd4352f02c838e2",
-      "bytes": 702
-    },
-    {
-      "path": "baselines/selfcompact/native_bridge.py",
-      "sha256": "f215f457b53e4d7b8c3fb33de30eda579f4226b4f8d6eb627577aa2234093642",
-      "bytes": 494
-    },
-    {
-      "path": "baselines/selfcompact/run_bcp.py",
-      "sha256": "dc49065595e99413f18f3d6db8944f92f60fece8f7cd15a6a35878ca21f29020",
-      "bytes": 361
-    },
-    {
-      "path": "baselines/selfcompact/native_cli_evidence1101.py",
-      "sha256": "a2231edd2915d9a4c6c6d6aa32b8574ec31f1281cf1e060905d6dc6c74355550",
-      "bytes": 246
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/agent.py",
-      "sha256": "b15bef0a0630437eb7e51638e735bd2811ee0d8dc7999628efd04691de0b5d90",
-      "bytes": 28175
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/prompts.py",
-      "sha256": "93e691d508bc0d5db427db2c69ac2075e7e87b84baa4a283f9b667d1cfb3961d",
-      "bytes": 7247
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/utils.py",
-      "sha256": "844d13f99c84b34a109936b03c8c132da9dc6bc513d094bba5005af9ac92776b",
-      "bytes": 4773
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/LICENSE",
-      "sha256": "36e5c28f4fce49bb69f06e71e63b2c4277c1993798e8da3f3f73c52b93980bce",
-      "bytes": 1068
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/NOTICE",
-      "sha256": "f02975fed3ea4b105be6c099ab6f88e97649aa383b841f287362caf19a7e2c8b",
-      "bytes": 1016
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/requirements.txt",
-      "sha256": "6be6c41122fc492aa37cd3eeffdc9a55867e7aa0c3f8e7017bbf4737b3a1daed",
-      "bytes": 859
-    },
-    {
-      "path": "baselines/mem1/controllers.py",
-      "sha256": "dbe6962ca641058d4ed35d10f0220fddd1fa43337715b58adfd4352f02c838e2",
-      "bytes": 702
-    },
-    {
-      "path": "baselines/mem1/native_bridge.py",
-      "sha256": "f215f457b53e4d7b8c3fb33de30eda579f4226b4f8d6eb627577aa2234093642",
-      "bytes": 494
-    },
-    {
-      "path": "baselines/mem1/run_bcp.py",
-      "sha256": "dc49065595e99413f18f3d6db8944f92f60fece8f7cd15a6a35878ca21f29020",
-      "bytes": 361
-    },
-    {
-      "path": "baselines/mem1/native_cli_evidence1101.py",
-      "sha256": "a2231edd2915d9a4c6c6d6aa32b8574ec31f1281cf1e060905d6dc6c74355550",
-      "bytes": 246
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/agent.py",
-      "sha256": "b15bef0a0630437eb7e51638e735bd2811ee0d8dc7999628efd04691de0b5d90",
-      "bytes": 28175
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/prompts.py",
-      "sha256": "93e691d508bc0d5db427db2c69ac2075e7e87b84baa4a283f9b667d1cfb3961d",
-      "bytes": 7247
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/utils.py",
-      "sha256": "844d13f99c84b34a109936b03c8c132da9dc6bc513d094bba5005af9ac92776b",
-      "bytes": 4773
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/LICENSE",
-      "sha256": "36e5c28f4fce49bb69f06e71e63b2c4277c1993798e8da3f3f73c52b93980bce",
-      "bytes": 1068
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/NOTICE",
-      "sha256": "f02975fed3ea4b105be6c099ab6f88e97649aa383b841f287362caf19a7e2c8b",
-      "bytes": 1016
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/requirements.txt",
-      "sha256": "6be6c41122fc492aa37cd3eeffdc9a55867e7aa0c3f8e7017bbf4737b3a1daed",
-      "bytes": 859
-    },
-    {
-      "path": "baselines/mem1/source_manifest.json",
-      "sha256": "d28522c7c390597750e13c914ed7392273259e4b2e46eebea3034add4a4a0a81",
-      "bytes": 1300
-    },
-    {
-      "path": "baselines/selfcompact/adapters/openclaw_preflight.py",
-      "sha256": "6c0f617fb29edc84a220ee286e21044f04db5a2e8483cc37e7e18110b3824f40",
-      "bytes": 277
-    },
-    {
-      "path": "baselines/selfcompact/adapters/openclaw_compaction_q38.py",
-      "sha256": "8b63c001b79ab4a6bad7201dc2f2d8eddf8184ad950fccb49079b7181a3fe5ac",
-      "bytes": 454
-    },
-    {
-      "path": "baselines/selfcompact/adapters/openclaw_compaction_q36.py",
-      "sha256": "5f0a27832e8da0a27c95a3a2d8410ad953bfe8dfa8ae8fb7f4202a1ea2fdd945",
-      "bytes": 454
-    },
-    {
-      "path": "baselines/mem1/adapters/openclaw_preflight.py",
-      "sha256": "6c0f617fb29edc84a220ee286e21044f04db5a2e8483cc37e7e18110b3824f40",
-      "bytes": 277
-    },
-    {
-      "path": "baselines/mem1/adapters/openclaw_compaction_q38.py",
-      "sha256": "8b63c001b79ab4a6bad7201dc2f2d8eddf8184ad950fccb49079b7181a3fe5ac",
-      "bytes": 454
-    },
-    {
-      "path": "baselines/mem1/adapters/openclaw_compaction_q36.py",
-      "sha256": "5f0a27832e8da0a27c95a3a2d8410ad953bfe8dfa8ae8fb7f4202a1ea2fdd945",
-      "bytes": 454
-    },
-    {
-      "path": "baselines/acm/policy.yaml",
-      "sha256": "c6332f85a20fac078dbd1b41a1ba3b02f260b544a234f44d6c0e64e4ee01accd",
-      "bytes": 1007,
-      "role": "ACM actor policy and budgets"
-    },
-    {
-      "path": "baselines/selfcompact/official/selfcompact/evaluation/browsecomp.py",
-      "sha256": "98408c57bb6da1d05faafd902c81f9ff95f3e7d9e2b0d2a7e10f9dfb31b2e6c4",
-      "bytes": 4482
-    },
-    {
-      "path": "baselines/selfcompact/official/mem1_public/README.md",
-      "sha256": "5fea816f19f254a1ae7c2ab5d4d6e8b4ad1324ba764e237b1f95d1c7b48547d2",
-      "bytes": 6769
-    },
-    {
-      "path": "baselines/selfcompact/official/mem1_public/source_manifest.json",
-      "sha256": "d28522c7c390597750e13c914ed7392273259e4b2e46eebea3034add4a4a0a81",
-      "bytes": 1300
-    },
-    {
-      "path": "baselines/selfcompact/official/mem1_public/Mem1/inference/generate_rollout.py",
-      "sha256": "d5df150715e17a130540c93a5c8b6fec5e5203cbd8840bfa628bf2d4a5106d5c",
-      "bytes": 9645
-    },
-    {
-      "path": "baselines/selfcompact/official/mem1_public/Mem1/inference/data_pipelines.py",
-      "sha256": "1ea805b4fe16754ffd3336a8cea94a73c484f9a72af42eda02c5b85c8c6a5be9",
-      "bytes": 7090
-    },
-    {
-      "path": "baselines/selfcompact/official/mem1_public/Mem1/inference/models.py",
-      "sha256": "e5af59001d912fff4f71b728a9ff713098919cb54f3efb0141ea649a22899835",
-      "bytes": 8617
-    },
-    {
-      "path": "baselines/selfcompact/official/mem1_public/LICENSE",
-      "upstream_url": "https://raw.githubusercontent.com/MIT-MI/MEM1/7571dccad9cbabc95ac7f46de4998e48a5472a19/LICENSE",
-      "sha256": "f2dfa0d274559a8eda77670a01ad83bbafe6438c173599fad60ab6bfcecbc618",
-      "bytes": 1092,
-      "origin": "MIT-MI/MEM1 LICENSE at the pinned reference commit"
-    },
-    {
-      "path": "baselines/mem1/official/selfcompact/evaluation/browsecomp.py",
-      "sha256": "98408c57bb6da1d05faafd902c81f9ff95f3e7d9e2b0d2a7e10f9dfb31b2e6c4",
-      "bytes": 4482
-    },
-    {
-      "path": "baselines/mem1/official/mem1_public/README.md",
-      "sha256": "5fea816f19f254a1ae7c2ab5d4d6e8b4ad1324ba764e237b1f95d1c7b48547d2",
-      "bytes": 6769
-    },
-    {
-      "path": "baselines/mem1/official/mem1_public/source_manifest.json",
-      "sha256": "d28522c7c390597750e13c914ed7392273259e4b2e46eebea3034add4a4a0a81",
-      "bytes": 1300
-    },
-    {
-      "path": "baselines/mem1/official/mem1_public/Mem1/inference/generate_rollout.py",
-      "sha256": "d5df150715e17a130540c93a5c8b6fec5e5203cbd8840bfa628bf2d4a5106d5c",
-      "bytes": 9645
-    },
-    {
-      "path": "baselines/mem1/official/mem1_public/Mem1/inference/data_pipelines.py",
-      "sha256": "1ea805b4fe16754ffd3336a8cea94a73c484f9a72af42eda02c5b85c8c6a5be9",
-      "bytes": 7090
-    },
-    {
-      "path": "baselines/mem1/official/mem1_public/Mem1/inference/models.py",
-      "sha256": "e5af59001d912fff4f71b728a9ff713098919cb54f3efb0141ea649a22899835",
-      "bytes": 8617
-    },
-    {
-      "path": "baselines/mem1/official/mem1_public/LICENSE",
-      "upstream_url": "https://raw.githubusercontent.com/MIT-MI/MEM1/7571dccad9cbabc95ac7f46de4998e48a5472a19/LICENSE",
-      "sha256": "f2dfa0d274559a8eda77670a01ad83bbafe6438c173599fad60ab6bfcecbc618",
-      "bytes": 1092,
-      "origin": "MIT-MI/MEM1 LICENSE at the pinned reference commit"
-    },
-    {
-      "path": "baselines/context_policies/__init__.py",
-      "sha256": "fd210c2623218ef91df07f531269e6480552e78c98042ff19bc18d72a2d58e64",
-      "bytes": 77
-    },
-    {
-      "path": "baselines/context_policies/controllers.py",
-      "sha256": "476a2015e6f76037329b28fd8425c63ca05d0bf7c6208cb3cf78c8a00a8c1129",
-      "bytes": 19489
-    },
-    {
-      "path": "baselines/context_policies/folding_bridge.py",
-      "sha256": "3384b03b67de4f0d484d5c1397ff8566e929c0b155286e049e634708d97a82e9",
-      "bytes": 31312
-    },
-    {
-      "path": "baselines/context_policies/native_bridge.py",
-      "sha256": "f32e2729f3f7e72ab403b56120b2e7be99505652f58982dd53241f45ddfb3478",
-      "bytes": 8032
-    },
-    {
-      "path": "baselines/context_policies/native_cli_evidence1101.py",
-      "sha256": "348736e8fcd777a0c498b3e8a3d15c4d8639a6e3b9c7c1cbabf53d7c964fef74",
-      "bytes": 4340
-    },
-    {
-      "path": "baselines/context_policies/openclaw.py",
-      "sha256": "429d35b492056319e135eca41401ed80e7f5722594507b35907332254688cff1",
-      "bytes": 2211
-    },
-    {
-      "path": "baselines/context_policies/run_bcp.py",
-      "sha256": "c49df2262b1ed34ac256dc45b6c1f7989e69bc6ff5e6e4b4c300dfc9edacba22",
-      "bytes": 11618
-    },
-    {
-      "path": "baselines/spell/bcp/spell_bcp_runtime.py",
-      "sha256": "17923a8f31c25fa8a7aad050eebf01bc4a224a781d1f21dc185a4cf74d75ee60",
-      "bytes": 22117
     }
   ],
   "clm_patched_files": [
@@ -965,8 +945,8 @@
     "baselines/acm/README.md": "e28e938cf44f6ed1fc6ea6dc33bb2678679986fe1aee8d19a0caf4ff525f550d",
     "baselines/acm/resources.py": "dbf519ac3f31f55d8d9cc8d63811cbcedf9933d8b28131e54024529ca26c3f24",
     "baselines/clm/README.md": "5905a8caf1e92c754dbde8d64aa31127635bc1e8eb15710b8742acb835f1ff04",
-    "baselines/clm/skills.py": "b2c4e6819a3bf3f7fd1b14e2a270d8c9488f44f6c7a494e39565479e1a2b9296",
-    "baselines/folding/README.md": "45418fce665c3c78ee456a38bdb830e5582ab1c6e82aef964008affd48a10b51",
+    "baselines/clm/skills.py": "dfe2a32dc2ae5bd35959d98204e42a83c8d3829e3b8d159744242ea79e3d318e",
+    "baselines/folding/README.md": "297988c272901cc4f38dc4abcbe3e512fcd71b882bed9808ec1f0f4394eec2c8",
     "baselines/mem1/README.md": "d707a175d3566a95fc62d46bbfe9625e56e399289c997093976cb5c3cf1f84b1",
     "baselines/mem1/adapters/apply_cli_patch.py": "6f1e51dd4e51075fd215a1b8e8516ab6cb2c3bf6d63bf7ffb545c32d3290bbd9",
     "baselines/selfcompact/README.md": "a1c828a1293d01b794e7a0058800d88137ad05d97490d974e3c04f4dbfef1dc2",
@@ -974,7 +954,7 @@
     "baselines/sla/README.md": "35d5956b079abebc3268789990b950ab2c2549ccedab1daf578040b327b642e1",
     "baselines/spell/README.md": "16ba1f458d373f45536a050ff5d410a5ba7913cb6c9dd723e99cebf492049731",
     "baselines/spell/resources.py": "75b5ff5779f8c8ac28c4434b7a3da2c8ebdc570cd2bfd4549a4e6297e341e56b",
-    "baselines/vanilla/README.md": "a35141242ee3e6cb7d9ba4a733ef0876e2e968e7dd9f5a81bfeb1a265a58ee24"
+    "baselines/vanilla/README.md": "84b33aec591303f8bb79de079d860d83b699169d672b7ef09f0bad91d60efc1d"
   },
   "clm_external_files": {
     "clm/clm_harness/clm_agent/harness.py": "5f1a5defc2516733d6564a6f6f048f06de807508ca694255423cff0fbc8803ca",

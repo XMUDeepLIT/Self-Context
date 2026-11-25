@@ -7,41 +7,47 @@ subject to the mappings in [protocols](protocols.md).
 
 ## Run
 
+Use the installed CLI rather than assembling low-level engine flags. It selects
+`self_context` mode and the full context profile by default.
+
 For an OpenAI-compatible model server:
 
 ```sh
-export SELF_CONTEXT_PROVIDER=openai
-export TREEFLOW_UPSTREAM_URL=http://127.0.0.1:8000/v1
-export TREEFLOW_UPSTREAM_KEY=EMPTY
-export TREEFLOW_UPSTREAM_MODEL=Qwen3.8-27B
-export TREEFLOW_TOKENIZER=/path/to/models/Qwen/Qwen3.8-27B-FP8
-export TREEFLOW_MODE=treeflow3
-export TREEFLOW_SELF=1
-export TREEFLOW_V105=1
-export TREEFLOW_EVENT_CKPT=1
-export TREEFLOW_WINDOW=131072
-export TREEFLOW_BUDGET=0
-export TREEFLOW_TRACE=logs/turns.jsonl
-export TREEFLOW_TRACE_FULL=logs/trace.full.jsonl.gz
-export TREEFLOW_AUDIT_DIR=logs/wire
-python -m uvicorn self_context.gateway:create_app --factory --host 127.0.0.1 --port 8700
+self-context-gateway --upstream http://127.0.0.1:8000/v1 \
+  --model Qwen3.8-27B --provider openai \
+  --tokenizer /path/to/models/Qwen/Qwen3.8-27B-FP8 \
+  --context-window 131072 --port 8700 --log-dir outputs/gateway-openai
 ```
 
-For an Anthropic provider, replace the provider settings:
+For an Anthropic provider, set `MODEL_API_KEY` privately first:
 
 ```sh
-export SELF_CONTEXT_PROVIDER=anthropic
-export TREEFLOW_UPSTREAM_URL=https://api.anthropic.com/v1
-export TREEFLOW_UPSTREAM_KEY="${ANTHROPIC_API_KEY}"
-export TREEFLOW_UPSTREAM_MODEL="${ANTHROPIC_MODEL}"
-export SELF_CONTEXT_ANTHROPIC_MAX_TOKENS=8192
-export SELF_CONTEXT_ANTHROPIC_VERSION=2023-06-01
-python -m uvicorn self_context.gateway:create_app --factory --host 127.0.0.1 --port 8700
+self-context-gateway --upstream https://api.anthropic.com/v1 \
+  --model "$ANTHROPIC_MODEL" --provider anthropic --max-output-tokens 8192 \
+  --tokenizer /path/to/actor-tokenizer --port 8700 \
+  --log-dir outputs/gateway-anthropic
 ```
 
-Set the core flags before importing `treeflow`; see [trajectories](trajectories.md)
-for their behavior. The factory defaults to `treeflow2`; use `TREEFLOW_MODE=treeflow3`
-for the configuration above. `TREEFLOW_TRACE_FULL` takes a file path.
+`--upstream`, `--model`, `--tokenizer`, and `--log-dir` are required.
+The upstream is an HTTP(S) API base including `/v1`, never a completion endpoint
+or a URL containing credentials, query or fragment. `MODEL_API_KEY` supplies the
+provider key; `SELF_CONTEXT_UPSTREAM_KEY` can override it.
+
+| Option | Default / contract |
+|---|---|
+| `--provider` | `openai`; also accepts `anthropic` |
+| `--method` | `self-context`; also `vanilla`, `sla`, `graph-only`, `fold-only`, `flat-xml` |
+| `--context-window` | 262144; must be positive |
+| `--max-output-tokens` | Positive fallback; required for Anthropic |
+| `--host`, `--port` | `127.0.0.1`, 8420; non-loopback binds require `GATEWAY_API_KEY` |
+| `--dry-run` | Print configuration without requests, log creation or server startup |
+| `--resume` | Append only to a compatible stopped run with matching manifest |
+
+Use a new log directory for a new run. It contains `gateway.json`, `trace.jsonl`,
+`trace.full.jsonl.gz`, `wire/`, and `sessions.pkl` as recording proceeds. Resume
+requires an owned, non-symlink directory, an identical gateway manifest and no
+live checkpoint owner. The CLI derives these paths and selects the context
+profile; see [trajectories](trajectories.md) for semantic engine settings.
 
 Anthropic requires a positive `SELF_CONTEXT_ANTHROPIC_MAX_TOKENS` as the fallback
 for core calls without an explicit limit. Per-request limits take precedence.
@@ -57,8 +63,8 @@ openai_client = OpenAI(base_url="http://127.0.0.1:8700/v1", api_key="local-clien
 anthropic_client = Anthropic(base_url="http://127.0.0.1:8700", api_key="local-client-key")
 ```
 
-The Anthropic SDK appends `/v1/messages`. `TREEFLOW_UPSTREAM_TIMEOUT` defaults to
-900 seconds. `TREEFLOW_UPSTREAM_RETRIES` defaults to six retries for connection
+The Anthropic SDK appends `/v1/messages`. `SELF_CONTEXT_UPSTREAM_TIMEOUT` defaults to
+900 seconds. `SELF_CONTEXT_UPSTREAM_RETRIES` defaults to six retries for connection
 failures, HTTP 429, and HTTP 5xx, with exponential backoff capped at 60 seconds.
 Other HTTP 4xx responses return directly.
 
@@ -70,7 +76,7 @@ from self_context.gateway import GatewayConfig, create_app
 app = create_app(GatewayConfig(
     provider="anthropic", base_url="https://api.anthropic.com/v1",
     api_key="…", model="…", max_tokens=8192,
-    default_mode="treeflow3", audit_dir="logs/wire",
+    default_mode="self_context", audit_dir="logs/wire",
 ))
 ```
 
@@ -89,20 +95,20 @@ and provider client, closing owned resources at lifespan shutdown. An injected
 
 ## Sessions and checkpoints
 
-Mode precedence is model `+mode` suffix, then `X-TreeFlow-Mode`, then
-`TREEFLOW_MODE`. Session headers are `X-TreeFlow-Session`, `X-TreeFlow-Episode`,
+Mode precedence is model `+mode` suffix, then `X-Self-Context-Mode`, then
+`SELF_CONTEXT_MODE`. Session headers are `X-Self-Context-Session`, `X-Self-Context-Episode`,
 and `X-Session-ID`.
 
-`TREEFLOW_SESSION_FILE` selects the local pickle checkpoint. Its fallback is
-`TREEFLOW_TRACE + ".sessions.pkl"`; with neither setting, checkpointing is disabled.
+`SELF_CONTEXT_SESSION_FILE` selects the local pickle checkpoint. Its fallback is
+`SELF_CONTEXT_TRACE + ".sessions.pkl"`; with neither setting, checkpointing is disabled.
 The gateway restores state at startup, saves every 60 seconds by default, and
 saves at shutdown. Python configuration uses `session_file` and `snapshot_interval`;
-`TREEFLOW_SESSION_SNAPSHOT_INTERVAL` sets the environment factory's interval.
+`SELF_CONTEXT_SESSION_SNAPSHOT_INTERVAL` sets the environment factory's interval.
 
 Checkpoints store graph versions, folded turns and notes, response restoration
 state, and session indexes. An owner marker, app token, and file lock coordinate
 writers. Saves run off the request loop; shutdown joins active writes before its
-final save. `/treeflow/stats` reports checkpoint counters and errors. A corrupt
+final save. `/self-context/stats` reports checkpoint counters and errors. A corrupt
 trusted checkpoint is reported while the gateway continues serving new sessions.
 
 Anthropic reply bindings use `<session_file>.anthropic.json`, paired with the
@@ -160,18 +166,18 @@ failures return HTTP errors before SSE starts.
 
 ## Recording and observability
 
-- `TREEFLOW_TRACE`: turn summaries with shortened previews.
-- `TREEFLOW_TRACE_FULL`: gzip JSONL trajectory records; see
+- `SELF_CONTEXT_TRACE`: turn summaries with shortened previews.
+- `SELF_CONTEXT_TRACE_FULL`: gzip JSONL trajectory records; see
   [trajectories](trajectories.md) for fields and partial-stream handling.
-- `TREEFLOW_AUDIT_DIR/audit.jsonl`: harness requests and responses, or outgoing
+- `SELF_CONTEXT_AUDIT_DIR/audit.jsonl`: harness requests and responses, or outgoing
   SSE for native OpenAI relay.
-- `TREEFLOW_AUDIT_DIR/provider-wire.jsonl`: provider HTTP attempts, including
+- `SELF_CONTEXT_AUDIT_DIR/provider-wire.jsonl`: provider HTTP attempts, including
   retries and failures. `request_bytes_base64` and `response_bytes_base64` store
   transport bodies, including compressed or non-UTF-8 data. Readable
   `request`/`response` fields provide text views. Cancelled streams carry the
   received prefix and an interruption marker.
 
-Enable `TREEFLOW_AUDIT_DIR` separately from `TREEFLOW_TRACE_FULL`. Records exclude
+Enable `SELF_CONTEXT_AUDIT_DIR` separately from `SELF_CONTEXT_TRACE_FULL`. Records exclude
 authentication headers and URL query/userinfo. Bodies may contain sensitive task
 data; protect the recording directory. `/health`, `/v1/models`, and
-`/treeflow/stats` expose app health, model IDs, and counters.
+`/self-context/stats` expose app health, model IDs, and counters.

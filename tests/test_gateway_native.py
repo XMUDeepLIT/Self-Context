@@ -9,15 +9,15 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from self_context.gateway import GatewayConfig, create_app
-from self_context.providers import OpenAIBackend
-from tests.protocol_builders import anthropic_reply, openai_reply, request_body
-from treeflow.proxy.settings import (
+from self_context.engine.proxy.settings import (
     ContextProfile,
     ContextSettings,
     RuntimeSettings,
 )
-from treeflow.proxy.upstream import Upstream
+from self_context.engine.proxy.upstream import Upstream
+from self_context.gateway import GatewayConfig, create_app
+from self_context.providers import OpenAIBackend
+from tests.protocol_builders import anthropic_reply, openai_reply, request_body
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_active_anthropic_native_rich_metadata_two_turns(
             base_url="http://up/v1",
             model="actual",
             max_tokens=4096,
-            default_mode="treeflow3",
+            default_mode="self_context",
             budget=0,
             audit_dir=str(tmp_path / "wire"),
             trace_path=str(tmp_path / "turns"),
@@ -148,7 +148,7 @@ def test_active_anthropic_native_rich_metadata_two_turns(
                 == 2
             )
             session = app.state.store.get(
-                response.headers["x-treeflow-session"]
+                response.headers["x-self-context-session"]
             )
             assert session.graph.nodes["f1"].content == "A real observation"
             assert app.state.recorder.counts["prompt_tokens"] == 18
@@ -196,7 +196,7 @@ def test_active_anthropic_native_rich_metadata_two_turns(
             second = await client.post(
                 "/v1/messages",
                 json=next_body,
-                headers={"x-treeflow-session": session.session_id},
+                headers={"x-self-context-session": session.session_id},
             )
             assert second.status_code == 200, second.text
             restored = next(
@@ -319,9 +319,9 @@ def test_optional_gateway_auth_safe_and_protocol_shaped(wire, tmp_path):
 
 
 def test_original_upstream_and_backend_actual_body_reply_parity(monkeypatch):
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_RETRIES", "0")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_RETRIES", "0")
     monkeypatch.setenv(
-        "TREEFLOW_UPSTREAM_EXTRA",
+        "SELF_CONTEXT_UPSTREAM_EXTRA",
         '{"chat_template_kwargs":{"enable_thinking":false}}',
     )
     seen = []
@@ -374,14 +374,14 @@ def test_original_upstream_and_backend_actual_body_reply_parity(monkeypatch):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("mode", ["passthrough", "treeflow3"])
+@pytest.mark.parametrize("mode", ["passthrough", "self_context"])
 def test_official_anthropic_sdk_parses_thinking_signature_tool_stream(
     tmp_path, self_context_policy, mode
 ):
     import anthropic
 
     reply = anthropic_reply(True)
-    if mode == "treeflow3":
+    if mode == "self_context":
         reply["content"].insert(
             0,
             {
@@ -562,7 +562,7 @@ def test_buffered_native_method_disconnect_cancels_provider_and_releases_session
                 base_url="http://up/v1",
                 model="actual",
                 max_tokens=50,
-                default_mode="treeflow3",
+                default_mode="self_context",
                 audit_dir=str(tmp_path / "wire"),
                 trace_path=str(tmp_path / "trace"),
             ),
@@ -603,7 +603,7 @@ def test_buffered_native_method_disconnect_cancels_provider_and_releases_session
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("mode", ["passthrough", "treeflow3"])
+@pytest.mark.parametrize("mode", ["passthrough", "self_context"])
 def test_cross_wire_normal_error_results_cache_usage_and_stop_sequence(
     mode, self_context_policy, tmp_path
 ):
@@ -616,7 +616,7 @@ def test_cross_wire_normal_error_results_cache_usage_and_stop_sequence(
         reply["usage"].update(
             cache_read_input_tokens=6, cache_creation_input_tokens=2
         )
-        if mode == "treeflow3":
+        if mode == "self_context":
             reply["content"][0]["text"] = "<graph></graph>hello"
         return httpx.Response(200, json=reply)
 
@@ -775,7 +775,7 @@ def test_native_sidecar_preserves_text_and_image_cache_without_forging_signature
 
 def test_auth_env_and_secret_repr(monkeypatch):
     monkeypatch.setenv("GATEWAY_API_KEY", "AUTH_SECRET")
-    monkeypatch.setenv("TREEFLOW_UPSTREAM_KEY", "PROVIDER_SECRET")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_KEY", "PROVIDER_SECRET")
     config = GatewayConfig.from_env()
     assert config.gateway_api_key == "AUTH_SECRET"
     assert config.api_key == "PROVIDER_SECRET"

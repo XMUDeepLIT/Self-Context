@@ -27,7 +27,7 @@ make lint
 make pylint
 ```
 
-Checks cover first-party source, scripts, tests, ablations, harnesses and baseline
+Checks cover first-party source, scripts, tests, harnesses and baseline
 glue. Upstream snapshots retain their original style and are excluded by path in
 `pyproject.toml`. Pytest tests need not repeat their test names in docstrings.
 Describe public contracts and side effects in docstrings, and explain nonobvious
@@ -55,3 +55,21 @@ wheel into a fresh environment when changing packaging.
 First-party contributions use Apache-2.0. Preserve third-party source references,
 licenses and notices when adding or changing bundled components. CLM remains
 CC BY-NC 4.0; do not relabel third-party code as Apache-2.0.
+
+## Documentation design
+
+The onboarding order takes inspiration from the read-only reference
+[AgentFlow README](https://github.com/lupantech/AgentFlow/blob/main/README.md),
+its [quick start](https://github.com/lupantech/AgentFlow/blob/main/quick_start.py),
+[environment checks](https://github.com/lupantech/AgentFlow/blob/main/assets/doc/test_env.md)
+and [log guide](https://github.com/lupantech/AgentFlow/blob/main/assets/doc/logs.md).
+We borrow the separation of a runnable first experience, environment diagnostics,
+own-model configuration and an artifact map. We do not copy its promotional
+language, training claims, scores or unrelated output layout. Our offline demo
+uses scripted replies and real engine state; it is not evidence of live model
+quality. Document only actual runner artifacts and verified citation metadata.
+
+Keep local Markdown links valid and distinguish source-checkout commands from
+wheel resource discovery. Never present illustrative output as captured terminal
+evidence, estimated counts as exact billing, or missing usage as zero. Use
+`ContextProfile` for component controls rather than a parallel engine copy.

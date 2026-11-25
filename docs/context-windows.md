@@ -12,7 +12,7 @@ The experiment launcher starts one run-owned BCP gate and routes actor model
 requests through it, including direct baselines and SPELL. Retrieval and judge
 requests use their own endpoints.
 
-`TREEFLOW_WINDOW` configures a policy proxy, not a direct client's model server.
+`SELF_CONTEXT_WINDOW` configures a policy proxy, not a direct client's model server.
 Manual BCP runs therefore also need a 131072-token model gate.
 
 ## Manual gate

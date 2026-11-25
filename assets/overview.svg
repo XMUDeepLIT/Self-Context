@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">Self-Context gateway architecture</title>
+  <desc id="desc">A harness sends OpenAI or Anthropic messages to the gateway, which manages graph and fold state before calling a backend. Model operations update the graph and fold or unfold observations, feeding context into the next call.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker></defs>
+  <g font-family="system-ui, sans-serif" text-anchor="middle" fill="#64748b">
+    <g fill="none" stroke="#64748b" stroke-width="1.6">
+      <rect x="20" y="45" width="210" height="100" rx="10"/>
+      <rect x="360" y="45" width="240" height="100" rx="10"/>
+      <rect x="730" y="45" width="210" height="100" rx="10"/>
+      <path d="M230 95H355" marker-end="url(#arrow)"/>
+      <path d="M600 95H725" marker-end="url(#arrow)"/>
+      <rect x="280" y="210" width="180" height="65" rx="10"/>
+      <rect x="500" y="210" width="180" height="65" rx="10"/>
+      <path d="M435 145L370 205" marker-end="url(#arrow)"/>
+      <path d="M525 145L590 205" marker-end="url(#arrow)"/>
+      <path d="M280 242H255V173H395V149" marker-end="url(#arrow)"/>
+      <path d="M680 242H705V173H565V149" marker-end="url(#arrow)"/>
+    </g>
+    <g font-size="20" font-weight="600"><text x="125" y="85">Harness</text><text x="480" y="85">Gateway</text><text x="835" y="85">Backend</text></g>
+    <g font-size="14"><text x="125" y="116">OpenAI / Anthropic SDK</text><text x="480" y="116">protocols + context engine</text><text x="835" y="116">OpenAI / Anthropic API</text><text x="370" y="238">Working graph</text><text x="370" y="258">Add · Edit · Link · Remove</text><text x="590" y="238">Observation history</text><text x="590" y="258">Fold · Unfold</text><text x="292" y="79">request</text><text x="665" y="79">model call</text><text x="480" y="194">operations + feedback</text></g>
+  </g>
+</svg>

@@ -1,7 +1,11 @@
 # Context-Folding
 
 The policy branches into subcontexts and returns summaries to the parent context.
-BCP starts at `run_bcp_v8_pod.py`; native tasks use the TB/QC bridge modules.
+BCP starts at `run_bcp.py`, with physical tool admission before native action
+timing, validated CPU Pod capacity, thread-local tokenizers, and transport
+receipts. Its fixed `toy_example.txt` replaces the overlapping upstream example.
+Native tasks use `native_bridge_tb.py` (strict tool binding) or
+`native_bridge_qc.py` (persistent MAIN continuation and auxiliary-call accounting).
 Keep the adapter files together and fetch the full FoldAgent checkout for `verl`:
 
 ```sh
