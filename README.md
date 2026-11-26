@@ -18,7 +18,7 @@ restore. Task tools and model parameters stay unchanged.
 
 ## Why Self-Context?
 
-Long interaction histories accumulate noise. Compression can also separate
+Long interaction histories accumulate noise. Compaction can also separate
 findings from the directions explored and the evidence behind a decision.
 Self-Context addresses both problems with structured findings and recoverable
 interaction history.
