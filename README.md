@@ -310,14 +310,8 @@ First-party Self-Context code is [Apache-2.0](LICENSE). Bundled components retai
 their own licenses and notices in [NOTICE](NOTICE) and [baseline sources](docs/baselines.md).
 CLM is CC BY-NC 4.0. The complete bundle is not unrestricted Apache-2.0 software.
 
-Provisional software citation only, pending verified paper metadata:
-
 ```bibtex
-@misc{selfcontext_software,
-  title = {Self-Context software},
-  url = {https://github.com/XMUDeepLIT/Self-Context},
-  note = {Provisional software citation; paper metadata not yet verified}
-}
+等待写入citation
 ```
 
 See [contributing](CONTRIBUTING.md) for development checks and component
