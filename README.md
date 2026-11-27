@@ -216,12 +216,12 @@ prepare missing assets or launch experiments. Prepare the
 before running. `sh scripts/setup.sh --native` installs the locked developer
 and native actor environments, not weights, datasets or sandbox services.
 
-| Scope | Configurations |
-|---|---|
-| Models | Qwen3.6-27B-FP8 (`qwen36`), Qwen3.8-27B-FP8 (`qwen38`) |
-| Benchmarks | BrowseComp-Plus (`bcp`, 830 tasks), Terminal-Bench 2.1 (`tb21`, 89), QwenClawBench v1.1 (`qwenclaw`, 100) |
-| Nine methods | Self-Context, Vanilla, SLA, CLM, SPELL, ACM-Style, Context-Folding, Self-Compacting, MEM1 |
-| Three ablations | Graph-only, Fold-only, Flat-XML |
+| Scope           | Configurations                                               |
+| --------------- | ------------------------------------------------------------ |
+| Models          | Qwen3.6-27B-FP8 (`qwen36`), Qwen3.8-27B-FP8 (`qwen38`)       |
+| Benchmarks      | BrowseComp-Plus (`bcp`, 830 tasks), Terminal-Bench 2.1 (`tb21`, 89), QwenClawBench v1.1 (`qwenclaw`, 100) |
+| Nine methods    | Self-Context, Vanilla, SLA, CLM, SPELL, ACM-Style, Context-Folding, Self-Compacting, MEM1 |
+| Three ablations | w/o $\mathcal{T}$ (`Graph-only`), w/o $\mathcal{G}$(`Fold-only`), w/o $\mathcal{T}$ and $\mathcal{G}$(`Flat-XML`) |
 
 Terminal-Bench and QwenClawBench use AgentENV by default. For the Self-Context
 method, `NATIVE_BACKEND=docker` selects the host Docker fallback explicitly.
