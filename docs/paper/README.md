@@ -23,4 +23,4 @@ records gains over Vanilla Harness calculated from the displayed means.
 Scores are percentages; score gains are percentage points. Turn reductions are
 relative percentages calculated from the reported interaction-turn means.
 They do not measure token use, latency or total inference cost. Benchmark
-completion and aggregation rules remain in [the results guide](../../docs/results.md).
+completion and aggregation rules remain in [the results guide](../results.md).

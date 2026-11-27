@@ -22,7 +22,9 @@ def test_readme_examples_match_real_demo_output_and_protocol():
     from self_context.engine.proxy.native_history import fold_turn
     from self_context.resources import resource_root
 
-    readme = (resource_root() / "README.md").read_text(encoding="utf-8")
+    root = resource_root()
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    protocol = (root / "docs/whole-turn-fold.md").read_text(encoding="utf-8")
     outputs = []
     report = demo.run_demo(emit=outputs.append)
     excerpt = (
@@ -31,7 +33,7 @@ def test_readme_examples_match_real_demo_output_and_protocol():
         .split("\n```", 1)[0]
     )
     assert all(line in outputs for line in excerpt.splitlines())
-    view = readme.split("```text\nassistant.content:\n", 1)[1].split(
+    view = protocol.split("```text\nassistant.content:\n", 1)[1].split(
         "\n```", 1
     )[0]
     lines = ["assistant.content:", *view.splitlines()]

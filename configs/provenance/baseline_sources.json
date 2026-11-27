@@ -520,8 +520,8 @@
     },
     {
       "path": "baselines/spell/build_bundle.sh",
-      "sha256": "0a6968444f75e09925f39759147eba08ea435a2478bb2c66be0aaba3ed04b090",
-      "bytes": 2741
+      "sha256": "86cad53954d58458e873d75cf4a52aaa3244e9c4c8da619772bb3b4b79897721",
+      "bytes": 2749
     },
     {
       "path": "baselines/spell/spell_tb_agent.py",

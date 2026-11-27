@@ -16,7 +16,7 @@ def package_root() -> Path:
 def provenance() -> dict:
     """Read the recorded BCP source and data inventory."""
     return json.loads(
-        (package_root() / "provenance/bcp_sources.json").read_text()
+        (package_root() / "configs/provenance/bcp_sources.json").read_text()
     )
 
 

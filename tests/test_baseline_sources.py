@@ -24,7 +24,9 @@ SPEC = importlib.util.spec_from_file_location(
 )
 VENDOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VENDOR)
-MANIFEST = json.loads((ROOT / "provenance/baseline_sources.json").read_text())
+MANIFEST = json.loads(
+    (ROOT / "configs/provenance/baseline_sources.json").read_text()
+)
 
 
 def _vendor_fixture(tmp_path, monkeypatch):

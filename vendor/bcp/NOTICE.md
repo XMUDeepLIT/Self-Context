@@ -2,7 +2,7 @@
 
 `src/bm25.py`, `src/common.py` and `src/build_bcp.py` derive from the local
 `tool-efficient-pre-big/src` implementation. Source references, dataset revisions
-and tokenizer identities are listed in `../../provenance/bcp_sources.json`.
+and tokenizer identities are listed in `../../configs/provenance/bcp_sources.json`.
 See `../../docs/browsecomp-plus.md` for setup.
 
 Benchmark authors: Zijian Chen et al., *BrowseComp-Plus: A More Fair and

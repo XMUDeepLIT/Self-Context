@@ -10,7 +10,7 @@ import pytest
 from self_context.resources import resource_root
 
 ROOT = resource_root()
-ASSETS = ROOT / "assets/paper"
+ASSETS = ROOT / "docs/paper"
 RESULTS = json.loads((ASSETS / "results.json").read_text(encoding="utf-8"))
 PROVENANCE = json.loads(
     (ASSETS / "provenance.json").read_text(encoding="utf-8")
@@ -143,11 +143,11 @@ def test_homepage_highlights_match_the_reported_paper_values():
     assert "31.8% fewer" in text and "25.1% fewer" in text
     assert "percentage points relative to Vanilla Harness" in text
     for filename in PROVENANCE["images"]:
-        assert f"assets/paper/{filename}" in text
+        assert f"docs/paper/{filename}" in text
 
 
 def test_paper_asset_documentation_links_resolve():
-    for name in ("assets/paper/README.md", "docs/paper-results.md"):
+    for name in ("docs/paper/README.md", "docs/paper-results.md"):
         document = ROOT / name
         for target in re.findall(
             r"\[[^\]]*\]\(([^\s)]+)\)",

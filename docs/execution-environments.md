@@ -70,7 +70,7 @@ running the daemon, not an unrelated controller or nested container.
 BCP CLM supports host Docker and optional AgentENV. For Self-Context on TB or
 QC, set `NATIVE_BACKEND=docker` to select the local Docker fallback explicitly.
 AgentENV remains the default, and other methods do not silently reroute.
-Use the [native Docker instructions](../provenance/native-docker-backend.md)
+Use the [native Docker instructions](../configs/provenance/native-docker-backend.md)
 for required settings and a one-task smoke command. QC requires an immutable
 OpenClaw image matching the verified task export. A Docker smoke test does not
 validate that image, the task profiles, or the model and judge endpoints.
@@ -135,7 +135,7 @@ Fresh QC profiles now pass offline validation on all four hosts: 100 tasks and
 identical derived manifest has SHA-256
 `fcbc25b23aefe7c531d7e88166854f3831accd506c1013b5fab6237b2215c231`.
 TB89 profiles also pass offline validation on all four hosts with the exact
-five-tree, 76-file [actor-input attestations](../provenance/tb-actor-fixtures.md).
+five-tree, 76-file [actor-input attestations](../configs/provenance/tb-actor-fixtures.md).
 Each host passed 41 targeted positive/negative checks. This establishes checked
 local assets, not remote template access, benchmark execution or complete
 model/judge recording.

@@ -143,7 +143,7 @@ class TestAsset:
         from harnesses.native.sources import import_dependencies
 
         inventory = json.loads(
-            (ROOT / "provenance/native_sources.json").read_text()
+            (ROOT / "configs/provenance/native_sources.json").read_text()
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -268,7 +268,7 @@ class TestAsset:
         from harnesses.native.sources import import_dependencies
 
         inventory = json.loads(
-            (ROOT / "provenance/native_sources.json").read_text()
+            (ROOT / "configs/provenance/native_sources.json").read_text()
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -886,7 +886,7 @@ class TestBcpClm:
         from harnesses.native.sources import import_dependencies
 
         inventory = json.loads(
-            (ROOT / "provenance/native_sources.json").read_text()
+            (ROOT / "configs/provenance/native_sources.json").read_text()
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

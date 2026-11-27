@@ -419,7 +419,7 @@ def validate_profile(path: Path):
     provenance = json.loads(
         (
             Path(__file__).resolve().parents[2]
-            / "provenance/native_sources.json"
+            / "configs/provenance/native_sources.json"
         ).read_text()
     )
     for name, asset in assets.items():

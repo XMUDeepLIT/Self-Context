@@ -1969,7 +1969,7 @@ def test_preflight_allows_local_source_and_config_changes_without_manifests(
     plan["python_requirements"] = []
     monkeypatch.setattr(settings, "canonical_ids", lambda *args: ["task-1"])
     preflight.check(plan, experiment, local_site)
-    assert not (local / "provenance").exists()
+    assert not (local / "configs/provenance").exists()
 
 
 @pytest.mark.parametrize("kind", ["concrete", "abstract", "not_class"])

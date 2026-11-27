@@ -42,9 +42,9 @@ def tokenizers():
 
 def recorded_upstream(key):
     """Read the selected tokenizer snapshot metadata and its file digests."""
-    record = json.loads((ROOT / "provenance/aux_tokenizers.json").read_text())[
-        "tokenizers"
-    ][key]
+    record = json.loads(
+        (ROOT / "configs/provenance/aux_tokenizers.json").read_text()
+    )["tokenizers"][key]
     entry = tokenizers()[key]
     if (
         record["repo_id"] != entry["repo_id"]

@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "provenance/baseline_sources.json"
+MANIFEST = ROOT / "configs/provenance/baseline_sources.json"
 SECRET = re.compile(
     r"\b(?:sk-(?!no-key-required\b)[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}|"
     r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|"

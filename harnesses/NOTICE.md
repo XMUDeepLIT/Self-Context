@@ -5,7 +5,7 @@
 The native mini-swe, bounded shell, AgentENV, offline installer and ACM adapters
 derive from Harbor, mini-swe-agent and project-local agent adapters. Harbor is
 Apache-2.0 licensed; see `licenses/Harbor-Apache-2.0.txt`. Dependency versions and
-required package resources are listed in `../provenance/native_sources.json`.
+required package resources are listed in `../configs/provenance/native_sources.json`.
 
 ## QwenClawBench
 

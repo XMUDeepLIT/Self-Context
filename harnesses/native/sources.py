@@ -29,7 +29,7 @@ def import_dependencies(
 
     release = Path(__file__).resolve().parents[2]
     inventory = json.loads(
-        (release / "provenance/native_sources.json").read_text()
+        (release / "configs/provenance/native_sources.json").read_text()
     )
     records = inventory["external_required_files"]
     if harbor_version not in ("0.20.0", "0.16.1"):

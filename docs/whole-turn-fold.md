@@ -41,6 +41,25 @@ The deterministic demo exercises the actual graph and history-management code.
 Its character counts and character-based token estimates are not billed model
 tokens or benchmark results.
 
+### A native turn and its folded placeholder
+
+The demo's second reply records a finding and folds turn 1 before the next model
+request. The harness retains the original history. To restore turn 1, the
+model can put `<node op="unfold" turns="1"/>` inside `<graph>`.
+
+```text
+assistant.content:
+<graph>
+  <node op="add" id="f2" type="finding" parents="f1" source="archive:vale">Mira Vale was born in Larkspur.</node>
+  <node op="fold" turns="1">archive:vale: birthplace Larkspur; retained in f2.</node>
+</graph>
+assistant.tool_calls:
+[{"id":"call_2","type":"function","function":{"name":"retrieve","arguments":"{\"document\": \"archive:larkspur\"}"}}]
+next request, folded turn:
+{"role":"assistant",
+ "content":"[Turn 1 folded by you] archive:vale: birthplace Larkspur; retained in f2. [Original assistant text, reasoning, tool calls and observations hidden. Restore with <node op=\"unfold\" turns=\"1\"/>.]"}
+```
+
 ## Gateway
 
 Start a model endpoint separately, then point the gateway at it:
@@ -86,6 +105,6 @@ uv run --no-sync self-context check-recording /path/to/run \
 
 Missing final histories or verifier artifacts must remain explicit failures or
 coverage limitations. Keep full journals private and reserve space before
-launching. See [implementation provenance](../provenance/whole-turn-fold.md) for
+launching. See [implementation provenance](../configs/provenance/whole-turn-fold.md) for
 reference hashes and precise recording boundaries, and
 [execution environments](execution-environments.md) for backend preparation.

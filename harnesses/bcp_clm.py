@@ -124,7 +124,10 @@ def runtime_record(backend: str, evidence: Path | None = None) -> dict:
 
 def _expected_core_digest():
     """Read the recorded canonical BCP task-field digest."""
-    source = Path(__file__).resolve().parents[1] / "provenance/bcp_sources.json"
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "configs/provenance/bcp_sources.json"
+    )
     return json.loads(source.read_text())["expected"]["tasks_core_sha256"]
 
 

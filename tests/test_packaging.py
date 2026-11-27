@@ -28,20 +28,29 @@ class TestPackaging:
         files = set(self.catalog.asset_files())
         for name in (
             "quick_start.py",
-            "assets/paper/intro.png",
-            "assets/paper/method.png",
-            "assets/paper/main_results.png",
-            "assets/paper/ablations.png",
-            "assets/paper/cumulative_success.png",
-            "assets/paper/results.json",
-            "assets/paper/provenance.json",
-            "assets/paper/source_main_results.tex",
-            "assets/paper/source_ablation_study.tex",
+            "docs/paper/README.md",
+            "docs/paper/intro.png",
+            "docs/paper/method.png",
+            "docs/paper/main_results.png",
+            "docs/paper/ablations.png",
+            "docs/paper/cumulative_success.png",
+            "docs/paper/results.json",
+            "docs/paper/provenance.json",
+            "docs/paper/source_main_results.tex",
+            "docs/paper/source_ablation_study.tex",
             "src/self_context/demo.py",
             "src/self_context/doctor.py",
             "src/self_context/config.py",
             "src/self_context/engine/graph.py",
             "configs/models.json",
+            "configs/provenance/aux_tokenizers.json",
+            "configs/provenance/baseline_sources.json",
+            "configs/provenance/bcp_sources.json",
+            "configs/provenance/model_metadata.json",
+            "configs/provenance/native-docker-backend.md",
+            "configs/provenance/native_sources.json",
+            "configs/provenance/tb-actor-fixtures.md",
+            "configs/provenance/whole-turn-fold.md",
             "configs/native/mini_swe.yaml",
             "harnesses/native/launch.py",
             "baselines/clm/LICENSE",
@@ -62,7 +71,9 @@ class TestPackaging:
             assert name in files
         assert len(files) == len(list(self.catalog.asset_files()))
         assert not any(name.startswith("ablations/") for name in files)
-        assert "assets/overview.svg" not in files
+        assert not any(
+            name.startswith(("assets/", "provenance/")) for name in files
+        )
         assert not any(name.startswith("environments/") for name in files)
         packages = {
             path.name
@@ -84,7 +95,7 @@ class TestPackaging:
         import json
 
         manifest = json.loads(
-            (ROOT / "provenance/baseline_sources.json").read_text()
+            (ROOT / "configs/provenance/baseline_sources.json").read_text()
         )
         baseline_files = {row["path"] for row in manifest["files"]}
         baseline_files.update(manifest["support_files"])

@@ -37,6 +37,6 @@ exec "$R/jre/bin/java" ${SPELL_JAVA_OPTS:--Xmx1g -XX:+UseSerialGC -XX:TieredStop
   clojure.main -m spell.benchmark-api "$@"
 SH
 chmod +x $B/spell/bin/spell-bench
-(printf '%s\n' '29cc920158124747022a6e5bc607c59ffd1e89ff + local patches; see provenance/baseline_sources.json') > $B/spell/BUNDLE_VERSION
+(printf '%s\n' '29cc920158124747022a6e5bc607c59ffd1e89ff + local patches; see configs/provenance/baseline_sources.json') > $B/spell/BUNDLE_VERSION
 tar -C $B -cf $B/spell-bundle.tar spell
 ls -la $B/spell-bundle.tar; du -sh $B/spell/{jre,lib,classes}

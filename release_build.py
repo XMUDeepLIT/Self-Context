@@ -19,10 +19,8 @@ ASSET_TREES = (
     "harnesses",
     "scripts",
     "configs",
-    "provenance",
     "vendor",
     "docs",
-    "assets",
     ".github",
 )
 ROOT_FILES = (

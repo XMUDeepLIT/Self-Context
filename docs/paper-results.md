@@ -24,7 +24,7 @@ comparison: Context-Folding scores 49.8 on BrowseComp-Plus with Qwen3.6-27B.
 The full paper table preserves all baseline results, standard deviations and
 interaction-turn counts:
 
-![Paper Table 1](../assets/paper/main_results.png)
+![Paper Table 1](paper/main_results.png)
 
 Performance is reported as mean and standard deviation over three runs. Macro
 scores are the paper's unweighted benchmark averages, not averages over a pooled
@@ -50,7 +50,7 @@ With Qwen3.8-27B, the full configuration has a 69.8 macro-average score.
 Removing history management gives 64.0; removing graph management gives 61.2;
 removing both while retaining XML action formatting gives 57.6.
 
-![Paper Table 2](../assets/paper/ablations.png)
+![Paper Table 2](paper/ablations.png)
 
 The XML-only variant also changes action formatting, so it is not solely a test
 of removing graph and history state.
@@ -60,15 +60,15 @@ of removing graph and history state.
 The paper plots cumulative success or score against agent turns for all nine
 methods with Qwen3.8-27B:
 
-![Paper cumulative-success curves](../assets/paper/cumulative_success.png)
+![Paper cumulative-success curves](paper/cumulative_success.png)
 
 ## Sources and reproduction
 
-- [Numeric snapshot](../assets/paper/results.json): all main and ablation rows.
-- [Original main table LaTeX](../assets/paper/source_main_results.tex).
-- [Original ablation table LaTeX](../assets/paper/source_ablation_study.tex).
-- [Image provenance](../assets/paper/provenance.json): manuscript commit and hashes.
-- [Figure export notes](../assets/paper/README.md).
+- [Numeric snapshot](paper/results.json): all main and ablation rows.
+- [Original main table LaTeX](paper/source_main_results.tex).
+- [Original ablation table LaTeX](paper/source_ablation_study.tex).
+- [Image provenance](paper/provenance.json): manuscript commit and hashes.
+- [Figure export notes](paper/README.md).
 - [Full-run aggregation rules](results.md).
 - [Model, data and run preparation](running.md).
 
