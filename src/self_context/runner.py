@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 
 from .config import Site
+from .engine.proxy.native_history import HISTORY_SCHEMA
 from .execution.listeners import child_socket
 from .experiments import MODELS, Experiment
 from .network import Listener
@@ -179,6 +180,7 @@ def bcp_proxy_command(
     ]
     if policy.maximum_context_windows is not None:
         command += ["--max-window", str(policy.maximum_context_windows)]
+    command += ["--record-dir", str(output / "client-recording")]
     return command
 
 
@@ -200,6 +202,7 @@ def reserve_output(experiment: Experiment, site: Site, limit: int = 0) -> Path:
     output.mkdir(parents=True, exist_ok=False)
     manifest = experiment.to_dict()
     manifest.update(
+        history_schema=HISTORY_SCHEMA,
         status="prepared",
         task_limit=limit,
         smoke=bool(limit),

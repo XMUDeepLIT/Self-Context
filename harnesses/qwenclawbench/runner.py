@@ -14,16 +14,23 @@ import tarfile
 import tempfile
 import uuid
 
-from e2b import Sandbox
-from e2b.sandbox.commands.command_handle import CommandExitException
-
 from harnesses.native.assets import validate_connection
+from harnesses.qwenclawbench.docker_transport import DockerSandbox
 from harnesses.qwenclawbench.settings import QwenClawSettings
 
-validate_connection(os.environ)
 SETTINGS = globals().get("NATIVE_SETTINGS")
 if SETTINGS is None:
     SETTINGS = QwenClawSettings.from_environment(os.environ)
+if SETTINGS.backend == "agentenv":
+    from e2b.sandbox.commands.command_handle import CommandExitException
+
+    validate_connection(os.environ)
+else:
+    # Never load E2B or require its connection credentials on the Docker route.
+    class CommandExitException(Exception):
+        """Unused compatibility exception on the Docker transport."""
+
+
 MODEL = SETTINGS.model
 PROVIDER = SETTINGS.provider
 ROOT = pathlib.Path(__file__).resolve().parent / "upstream"
@@ -86,25 +93,24 @@ class AgentEnvContainer:
                     continue
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip('"').strip("'")
-        self.sandbox = create_sync(
-            Sandbox.create,
-            template=SETTINGS.template,
-            timeout=SETTINGS.sandbox_timeout,
-            metadata={
-                "owner": SETTINGS.owner,
-                "project": SETTINGS.policy,
-                "run_name": SETTINGS.run_name,
-                "model": MODEL,
-                "environment_name": self.container_name,
-                "requested_cpu": str(SETTINGS.requested_cpu),
-                "requested_memory_mb": str(SETTINGS.requested_memory_mb),
-            },
-            envs=env,
-            allow_internet_access=True,
-            request_timeout=SETTINGS.request_timeout,
-        )
+        if SETTINGS.backend == "docker":
+            self.sandbox = DockerSandbox(
+                image=SETTINGS.docker_image,
+                envs=env,
+                cpu=SETTINGS.requested_cpu,
+                memory_mb=SETTINGS.requested_memory_mb,
+                network=SETTINGS.docker_network,
+            )
+        else:
+            self.sandbox = self._create_agentenv(env)
         _owned_containers.add(self)
         try:
+            if SETTINGS.backend == "docker":
+                result = self.exec(["rm", "-rf", "/tests"], user="0")
+                if result.returncode:
+                    raise RuntimeError(
+                        "Could not remove preinstalled verifier tests"
+                    )
             with tempfile.TemporaryDirectory() as td:
                 dest = pathlib.Path(td) / "openclaw"
                 dest.mkdir()
@@ -162,6 +168,29 @@ class AgentEnvContainer:
             self.stop()
             raise
 
+    def _create_agentenv(self, env):
+        # E2B is optional and must not load on the Docker route.
+        # pylint: disable-next=import-outside-toplevel
+        from e2b import Sandbox
+
+        return create_sync(
+            Sandbox.create,
+            template=SETTINGS.template,
+            timeout=SETTINGS.sandbox_timeout,
+            metadata={
+                "owner": SETTINGS.owner,
+                "project": SETTINGS.policy,
+                "run_name": SETTINGS.run_name,
+                "model": MODEL,
+                "environment_name": self.container_name,
+                "requested_cpu": str(SETTINGS.requested_cpu),
+                "requested_memory_mb": str(SETTINGS.requested_memory_mb),
+            },
+            envs=env,
+            allow_internet_access=True,
+            request_timeout=SETTINGS.request_timeout,
+        )
+
     def exec(self, cmd, timeout=None, workdir=None, user=None):
         """Execute a command and retain native exit metadata."""
         if getattr(self, "_delegate_ready", False) and any(
@@ -196,7 +225,7 @@ class AgentEnvContainer:
         # pylint: disable-next=broad-exception-caught
         except Exception as e:  # noqa: BLE001
             return subprocess.CompletedProcess(
-                cmd, -1, "", f"AgentENV execution error: {e!r}"
+                cmd, -1, "", f"{SETTINGS.backend} execution error: {e!r}"
             )
 
     def _put(self, data: bytes, target: str) -> None:

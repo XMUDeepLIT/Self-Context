@@ -115,14 +115,14 @@ def no_finish_hint() -> bool:
     return current_settings().omit_finish_hint
 
 
-def protocol_text() -> str:
+def _protocol_text() -> str:
     """Build native instructions for the current semantic policy."""
     if not current_settings().graph_enabled:
         return FOLD_ONLY_PROTOCOL
     if current_settings().node_guidance == NodeGuidance.OPTIONAL_FACTS:
         return OPTIONAL_FACTS_PROTOCOL
     include_leads = current_settings().follow_source_leads
-    include_fold_note = current_settings().folded_result_notes
+    include_fold_note = current_settings().fold_summary_notes
     base = NATIVE_PROTOCOL
     if current_settings().node_guidance == NodeGuidance.REQUIRED_FACTS:
         if ORIGINAL_GRAPH_EXAMPLE not in base or ORIGINAL_FACT_RULE not in base:
@@ -192,3 +192,25 @@ def protocol_text() -> str:
 def self_mode() -> bool:
     """Whether the actor manages history until the physical window fills."""
     return current_settings().self_managed_context
+
+
+def protocol_text() -> str:
+    """Describe history management and the working graph for this policy."""
+    text = _protocol_text()
+    if not current_settings().folding_enabled:
+        start = text.find("- Fold turns")
+        if start >= 0:
+            end = text.find("- ", start + 2)
+            text = text[:start] + (text[end:] if end >= 0 else "")
+        return text
+    return text + (
+        "\nFold replaces each selected interaction turn (h_i, a_i, o_i) with "
+        "one assistant summary note without tool calls. Retained reasoning "
+        "is hidden with the assistant content. Each original turn keeps one "
+        "slot. Supply a note of at most 400 characters; no summarizer is "
+        "called. Without a note the placeholder says no summary was supplied. "
+        "Native tool IDs must pair completely and uniquely or Fold is refused. "
+        "Unfold restores the original turn from native history without "
+        "reexecuting tools, subject to history availability "
+        "and context budget.\n"
+    )

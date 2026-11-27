@@ -292,6 +292,19 @@ def test_pairs_are_strict_and_not_silently_double_counted(tmp_path, damage):
 
 
 def native_spell(output, *, exception):
+    from self_context.engine.proxy.native_history import HISTORY_SCHEMA
+
+    (output / "run.json").write_text(
+        json.dumps(
+            {
+                "model": "qwen38",
+                "benchmark": "tb21",
+                "method": "spell",
+                "seed": 0,
+                "history_schema": HISTORY_SCHEMA,
+            }
+        )
+    )
     trial = output / "native/run/task__trial"
     agent = trial / "agent"
     (agent / "spell-trace").mkdir(parents=True)

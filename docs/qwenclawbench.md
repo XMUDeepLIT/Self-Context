@@ -57,6 +57,10 @@ PYTHONPATH="$RELEASE_ROOT:$RELEASE_ROOT/src${PYTHONPATH:+:$PYTHONPATH}" \
 
 `self-context run` constructs this argument vector, starts the packaged policy service and run-owned judge forwarder, then applies the explicit AgentENV/model/judge environment. For the direct module command, start the selected service first and supply its URL. The profile supplies the dataset; a CLI override is rejected. Docker/image/cleanup options are rejected. The wrapper forwards the judge selection to `grade_task`.
 
+This AgentENV runner does not become a Docker runner by changing daemon
+settings. Direct host Docker and DinD require separately validated environment
+and workspace integration; see [execution environments](execution-environments.md).
+
 SelfCompact and MEM1 additionally require:
 
 ```text

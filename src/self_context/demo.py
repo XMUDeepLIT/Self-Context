@@ -21,7 +21,10 @@ from self_context.engine.proxy.native import (
     split_folds,
     strip_graph_block,
 )
-from self_context.engine.proxy.settings import ContextSettings, use_settings
+from self_context.engine.proxy.settings import (
+    ContextSettings,
+    use_settings,
+)
 from self_context.engine.serialize import serialize_graph2
 
 TASK = (

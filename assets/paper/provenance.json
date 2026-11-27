@@ -1,6 +1,7 @@
 {
-  "manuscript_commit": "580004ec5732850df384228cefa0ea1ed6e5d2f6",
+  "manuscript_commit": "9cb61652cd51340f18f679ba962dd16efab1f3f8",
   "renderer": "PyMuPDF",
+  "renderer_version": "1.28.0",
   "scale": 4,
   "dpi": 288,
   "policy": "Direct PDF raster exports; no redrawing, recoloring or relabeling. Table crops include their paper captions.",
@@ -13,9 +14,9 @@
     },
     "method.png": {
       "source_path": "figure/method.pdf",
-      "source_sha256": "9a1375ab62e4b7d7a71fe96185914250d0cdb55d7e719bf3b84916c9d8c7d16d",
+      "source_sha256": "1d13cef76ff29209f0f262c5985dea45cf8d3f2ce9001dc0093e310f7cd49775",
       "page": 1,
-      "sha256": "152181788e4668fd8739e34f7a1c2097678d3d5dfb12f8367d82ebcf42b43b0e"
+      "sha256": "0e6835fd79321e38ae2ca96a7d7a98bee14ffb96069969d9134fd05a7b1169cf"
     },
     "cumulative_success.png": {
       "source_path": "figure/analyse_cumulative_success.pdf",
@@ -26,7 +27,7 @@
     "main_results.png": {
       "source_path": "table/1_main_results.tex",
       "source_sha256": "817560182a1cfb64c7bd49583a2c82cb5e193d4394ec1ae05f4e8d775eb2e7ae",
-      "compiled_pdf_sha256": "a1210e2679405df6315a989f3641e4dc2a2b0af6d0e7bad8c303d2b4c84a8212",
+      "compiled_pdf_sha256": "a7ddbfba08f28b7035b3aa7d6e32461bd204e309f973ae8ddc47b1a9c21e6601",
       "page": 7,
       "crop_points": [
         68,
@@ -39,7 +40,7 @@
     "ablations.png": {
       "source_path": "table/2_ablation_study.tex",
       "source_sha256": "ac7a941938a104e8de29042b00c4b85b417e08f9ea5e48710fa58b9a74e8229b",
-      "compiled_pdf_sha256": "a1210e2679405df6315a989f3641e4dc2a2b0af6d0e7bad8c303d2b4c84a8212",
+      "compiled_pdf_sha256": "a7ddbfba08f28b7035b3aa7d6e32461bd204e309f973ae8ddc47b1a9c21e6601",
       "page": 7,
       "crop_points": [
         102,

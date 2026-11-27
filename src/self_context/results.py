@@ -5,6 +5,7 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
+from .engine.proxy.native_history import HISTORY_SCHEMA
 from .experiments import BENCHMARKS
 
 
@@ -50,6 +51,14 @@ def aggregate(paths: list[Path]) -> list[dict]:
     identities = set()
     for path in paths:
         manifest = json.loads((path / "run.json").read_text())
+        if manifest.get("history_schema") != HISTORY_SCHEMA:
+            raise ValueError(
+                f"Incompatible history runtime/schema in aggregate: {path}"
+            )
+        if manifest.get("status") != "completed":
+            raise ValueError(
+                f"Only completed runs can enter the aggregate: {path}"
+            )
         if manifest.get("smoke"):
             raise ValueError(
                 f"Smoke run cannot enter the paper aggregate: {path}"

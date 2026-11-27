@@ -135,7 +135,7 @@ def test_guidance_and_removal_policies_are_semantic():
     )
     operation = {"op": "remove", "id": "h1"}
     with use_settings(settings):
-        assert native.protocol_text() == native.OPTIONAL_FACTS_PROTOCOL
+        assert native.protocol_text().startswith(native.OPTIONAL_FACTS_PROTOCOL)
         assert native.no_delete([operation]) == [
             {"op": "edit", "id": "h1", "status": "dead"}
         ]
@@ -268,7 +268,7 @@ def test_bad_profile_and_invalid_runtime_integer_are_rejected():
         ({"REACT_MAX_ATTEMPTS": "2"}, "react.max_attempts", 2),
         ({"REACT_INITIAL_WINDOW": "5"}, "react.initial_concurrency", 5.0),
         ({"SELF_CONTEXT_LEADS": "1"}, "follow_source_leads", True),
-        ({"SELF_CONTEXT_FOLD_NOTE": "1"}, "folded_result_notes", True),
+        ({"SELF_CONTEXT_FOLD_NOTE": "1"}, "fold_summary_notes", True),
         ({"SELF_CONTEXT_NO_FINISH_HINT": "1"}, "omit_finish_hint", True),
         ({"SELF_CONTEXT_SHED_WARN": "1"}, "warn_before_shedding", True),
         ({"SELF_CONTEXT_OUT_FACT": "1"}, "report_output_usage", True),
@@ -319,7 +319,7 @@ def test_semantic_flags_preserve_exact_boolean_and_terminal_name_rules():
     assert settings.node_guidance == NodeGuidance.OPTIONAL_FACTS
     assert settings.terminal_actions == frozenset({"finish", "submit"})
     with use_settings(settings):
-        assert native.protocol_text() == native.OPTIONAL_FACTS_PROTOCOL
+        assert native.protocol_text().startswith(native.OPTIONAL_FACTS_PROTOCOL)
 
 
 def test_semantic_options_roundtrip_independently_of_legacy_grouping():

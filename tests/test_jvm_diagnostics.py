@@ -12,7 +12,8 @@ from urllib.request import Request, urlopen
 import pytest
 
 SCRIPT = (
-    Path(__file__).resolve().parents[1] / "tools/verify_spell_retention_jvm.py"
+    Path(__file__).resolve().parents[1]
+    / "scripts/verify_spell_retention_jvm.py"
 )
 SPEC = importlib.util.spec_from_file_location(
     "jvm_diagnostic_test_module", SCRIPT

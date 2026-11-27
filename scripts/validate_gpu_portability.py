@@ -61,24 +61,45 @@ def fold_engine_test():
     from self_context.engine.proxy.settings import ContextSettings, use_settings
 
     state = SimpleNamespace(fold_notes={}, folded=set(), n_folds=0)
-    # Folding intentionally retains a short original prefix; put the sentinel
-    # deeper into the payload so visibility checks test actual removal.
-    first = "observation prefix " * 20 + "FIRST_OBSERVATION_PAYLOAD " * 100
-    second = "observation prefix " * 20 + "SECOND_OBSERVATION_PAYLOAD " * 100
+    first = "FIRST_OBSERVATION_PAYLOAD " * 100
+    second = "SECOND_OBSERVATION_PAYLOAD " * 100
     messages = [
         {"role": "system", "content": "Engine test only."},
-        {"role": "user", "content": "Read observations."},
-        {"role": "assistant", "content": "inspect first"},
-        {"role": "tool", "content": first},
-        {"role": "assistant", "content": "inspect second"},
-        {"role": "tool", "content": second},
+        {"role": "user", "content": "Inspect two native interactions."},
     ]
+    for number, observation in ((1, first), (2, second)):
+        messages.extend(
+            [
+                {
+                    "role": "assistant",
+                    "content": f"ASSISTANT_PAYLOAD_{number}",
+                    "reasoning_content": f"REASONING_PAYLOAD_{number}",
+                    "tool_calls": [
+                        {
+                            "id": f"call_{number}",
+                            "type": "function",
+                            "function": {
+                                "name": "inspect",
+                                "arguments": json.dumps(
+                                    {"query": f"ARGUMENT_PAYLOAD_{number}"}
+                                ),
+                            },
+                        }
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": f"call_{number}",
+                    "content": observation,
+                },
+            ]
+        )
     original = deepcopy(messages)
     graph = Graph()
     graph.add("g", "Engine-only goal", turn=0, type="goal")
 
     def render():
-        """Render the current engine state without modifying observations."""
+        """Render critical history without modifying the native interactions."""
         out, _ = build_native(
             messages,
             graph,
@@ -106,11 +127,26 @@ def fold_engine_test():
         )
         folded = render()
         folded_text = json.dumps(folded)
+        first_assistant = next(
+            m for m in folded if m.get("role") == "assistant"
+        )
         fold_ok = (
             state.folded == {1}
-            and "FIRST_OBSERVATION_PAYLOAD" not in folded_text
+            and all(
+                hidden not in folded_text
+                for hidden in (
+                    "ASSISTANT_PAYLOAD_1",
+                    "REASONING_PAYLOAD_1",
+                    "ARGUMENT_PAYLOAD_1",
+                    "FIRST_OBSERVATION_PAYLOAD",
+                    "call_1",
+                )
+            )
             and "SECOND_OBSERVATION_PAYLOAD" in folded_text
             and "first evidence retained" in folded_text
+            and set(first_assistant) == {"role", "content"}
+            and folded[1] == original[1]
+            and folded[3:5] == original[4:6]
         )
         _take_folds(
             state,
@@ -120,8 +156,8 @@ def fold_engine_test():
         restore_ok = (
             not state.folded
             and messages == original
-            and any(m.get("content") == first for m in restored)
-            and any(m.get("content") == second for m in restored)
+            and restored[1:-1] == original[1:]
+            and restored == before
         )
     return {
         "kind": "deterministic_engine_only_not_model_behavior",

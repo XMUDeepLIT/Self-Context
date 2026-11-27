@@ -168,3 +168,20 @@ def native_method_config(site: Site) -> Path:
 def qc_actor_paths(output: Path) -> tuple[Path, Path]:
     """Return run-local OpenClaw home and runtime-environment paths."""
     return output / "qc-actor/home", output / "qc-actor/runtime.env"
+
+
+def native_backend(experiment: Experiment) -> str:
+    """Explicit host-Docker fallback; AgentENV remains the default."""
+    selected = os.environ.get("NATIVE_BACKEND", "agentenv")
+    if selected not in {"agentenv", "docker"}:
+        raise runner.RunConfigurationError(
+            "NATIVE_BACKEND must be agentenv or docker"
+        )
+    if selected == "docker" and (
+        experiment.benchmark not in {"tb21", "qwenclaw"}
+        or experiment.method != "self-context"
+    ):
+        raise runner.RunConfigurationError(
+            "NATIVE_BACKEND=docker currently supports only TB/QC Self-Context"
+        )
+    return selected

@@ -1,9 +1,10 @@
-"""Frozen pre-refactor behavior; checkout/sdist guards, not wheel tests.
+"""Frozen algorithms and reviewed history protocols; checkout/sdist guards.
 
-Expected values come exclusively from the external pre-edit capture and original
-source archive at commit b5ff0bbb5d4d29d37ed8a88a1611a35cfe6bdff8. Never refresh
-these expectations from the implementation under test. Paths in the fixture are
-canonical resource-root paths, independent of the original package layout.
+Historical algorithm expectations come from the external pre-edit capture at
+commit b5ff0bbb5d4d29d37ed8a88a1611a35cfe6bdff8 and must not be refreshed from
+the implementation under test. The separately reviewed whole-turn protocol
+fixture records the explicitly authorized history-management change. Resource
+paths are canonical and independent of the original package layout.
 """
 
 import ast
@@ -31,6 +32,13 @@ CONTRACT = json.loads(FIXTURE_BYTES)
 # Frozen separately so accidental edits to the compact tables fail explicitly.
 FIXTURE_SHA256 = (
     "6cc7795ee8b28c3d767d150d5c1881acd623479f70066037d9f60cbd420d14d5"
+)
+HISTORY_BYTES = FIXTURE_PATH.with_name(
+    "history_protocol_contract.json"
+).read_bytes()
+HISTORY_CONTRACT = json.loads(HISTORY_BYTES)
+HISTORY_SHA256 = (
+    "3636e52c8cbfce268c75ce57db368510c46c29036ec3d13528b659cb40fb2807"
 )
 
 
@@ -96,6 +104,12 @@ def test_frozen_contract_integrity():
         hashlib.sha256(FIXTURE_BYTES.replace(b"\r\n", b"\n")).hexdigest()
         == FIXTURE_SHA256
     )
+    assert (
+        hashlib.sha256(HISTORY_BYTES.replace(b"\r\n", b"\n")).hexdigest()
+        == HISTORY_SHA256
+    )
+    assert HISTORY_CONTRACT["history_schema"] == "whole-turn-v1"
+    assert len(HISTORY_CONTRACT["cases"]) == 3840
     assert CONTRACT["commit"] == "b5ff0bbb5d4d29d37ed8a88a1611a35cfe6bdff8"
     assert len(CONTRACT["protocol_variants"]) == 3840
     assert len(CONTRACT["outcomes"]) == 144
@@ -124,12 +138,15 @@ def test_frozen_contract_integrity():
         f"{p}-{g}-{mask:02x}" for p, g, mask, _ in CONTRACT["protocol_variants"]
     ],
 )
-def test_protocol_runtime_bytes(profile, guidance, mask, outcome_index):
+def test_protocol_history_management(profile, guidance, mask, outcome_index):
     flags = {
-        name: bool(mask & (1 << bit))
+        ("fold_summary_notes" if name == "folded_result_notes" else name): bool(
+            mask & (1 << bit)
+        )
         for bit, name in enumerate(CONTRACT["flags"])
     }
     expected = CONTRACT["outcomes"][outcome_index]
+    current = HISTORY_CONTRACT["cases"][f"{profile}/{guidance}/{mask}"]
     # Both settings construction and protocol invocation are inside the error
     # boundary: unsupported combinations must keep their original exact error.
     try:
@@ -144,14 +161,19 @@ def test_protocol_runtime_bytes(profile, guidance, mask, outcome_index):
         # Compare exact class and message, not merely raises(ValueError).
         assert "error" in expected, f"Unexpected {type(exc).__name__}: {exc}"
         assert [type(exc).__name__, str(exc)] == expected["error"]
+        assert {"error": [type(exc).__name__, str(exc)]} == current
         assert type(exc).__module__ == "builtins"
     else:
         assert "sha256" in expected, "Unsupported combination became supported"
         assert isinstance(text, str)
-        assert (
-            hashlib.sha256(text.encode("utf-8")).hexdigest()
-            == expected["sha256"]
-        )
+        assert {"sha256": hashlib.sha256(text.encode()).hexdigest()} == current
+        if settings.folding_enabled:
+            assert "(h_i, a_i, o_i)" in text
+            assert "one assistant summary note" in text
+            assert "400 characters" in text
+            assert "retaining h_i" not in text
+        else:
+            assert 'op="fold"' not in text
 
 
 def _regex_literals(tree):

@@ -150,6 +150,21 @@ def build(
                 "result.json",
             ],
         }
+    if (
+        experiment.benchmark != "bcp"
+        and settings.native_backend(experiment) == "docker"
+    ):
+        built["job"]["environment"] = {
+            "import_path": "harnesses.native.docker:NativeDockerEnvironment",
+            "force_build": False,
+            "delete": True,
+        }
+        built["environment"].pop("AGENTENV_TEMPLATE_MAP", None)
+        built.setdefault("evidence", {}).update(
+            backend="docker",
+            native_verifier=True,
+            environment="harnesses.native.docker:NativeDockerEnvironment",
+        )
     if experiment.benchmark != "bcp" and experiment.method != "clm":
         key = security.actor_key(site.api_key)
         built["environment"].update(OPENAI_API_KEY=key, MSWEA_API_KEY=key)
@@ -206,6 +221,7 @@ def build(
         and (job["environment"].get("type") == "docker")
     ):
         raise runner.RunConfigurationError(
-            "Only BCP CLM may use host Docker; TB/QC require AgentENV"
+            "Unexpected unregistered native environment; TB/QC Docker uses "
+            "the explicit NativeDockerEnvironment adapter"
         )
     return built

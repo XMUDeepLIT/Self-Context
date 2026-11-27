@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .engine.proxy.native_history import HISTORY_SCHEMA
 from .resources import resource_root
 from .runtime_configuration import (
     METHOD_PROFILES,
@@ -180,6 +181,7 @@ def run(argv=None):
     root = resource_root()
     manifest = {
         "method": args.method,
+        "history_schema": HISTORY_SCHEMA,
         "provider": args.provider,
         "model": args.model,
         "upstream": args.upstream.rstrip("/"),

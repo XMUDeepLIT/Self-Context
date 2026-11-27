@@ -2,10 +2,8 @@
 
 from .native_context import WINDOW_SAFETY, WINDOW_TARGET, build_native
 from .native_history import (
-    FOLD_KEEP,
     ORIGINAL_MAX_CHARS,
     _canon_args,
-    _fold_message,
     _size,
     _step_index,
     _turn_stub,
@@ -89,7 +87,6 @@ __all__ = [
     "CHECKPOINT_NOTE",
     "CONCISE_NODES_RULE",
     "FINISH_HINT",
-    "FOLD_KEEP",
     "FOLD_LEADS_RULE",
     "FOLD_NOTE_RULE",
     "FOLD_ONLY_PROTOCOL",
@@ -129,7 +126,6 @@ __all__ = [
     "_OP_OPEN",
     "_UNCLOSED_END",
     "_canon_args",
-    "_fold_message",
     "_optional_fact_guidance",
     "_redirect_stalled_actions",
     "_required_fact_guidance",

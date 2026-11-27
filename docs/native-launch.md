@@ -52,8 +52,8 @@ actor environments in one command:
 
 ```sh
 ./scripts/setup.sh --native
-export NATIVE_PYTHON="$PWD/environments/native/.venv/bin/python"
-export CLM_PYTHON="$PWD/environments/clm/.venv/bin/python"
+export NATIVE_PYTHON="$PWD/configs/environments/native/.venv/bin/python"
+export CLM_PYTHON="$PWD/configs/environments/clm/.venv/bin/python"
 ```
 
 The two actor projects have separate `uv.lock` files. They install Harbor with
@@ -160,6 +160,15 @@ python3.12 scripts/check_native.py --profile /path/to/stage/profile.json \
   --jobs /path/to/one-experiment/native-jobs --policy acm \
   --output /path/to/new/native-results.jsonl
 ```
+
+## Environment boundaries
+
+The native TB/QC integration above selects AgentENV. Direct host Docker and
+DinD can be tested independently, but daemon access alone does not validate a
+benchmark task profile, workspace installation or verifier. A host-socket mount
+uses the host daemon and is not DinD. See
+[execution environments](execution-environments.md) for the three routes and
+the evidence required before calling a deployment ready.
 
 ## BCP CLM: host Docker
 

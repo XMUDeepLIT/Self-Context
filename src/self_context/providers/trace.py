@@ -6,11 +6,14 @@ import base64
 import json
 import tempfile
 import time
+import uuid
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
 import httpx
+
+from .full_journal import FullJournal, _exception_fields, body_fields
 
 
 class WireTrace:
@@ -25,6 +28,11 @@ class WireTrace:
             # Check directory writability during configuration.
             with tempfile.TemporaryFile(dir=self.directory):
                 pass
+
+    def event(self, **fields: Any) -> None:
+        """Persist an authoritative event, failing closed on archive errors."""
+        if self.directory is not None:
+            FullJournal(self.directory / "upstream.full.jsonl").write(fields)
 
     def write(self, filename: str, **fields: Any) -> None:
         """Append one JSON wire record when tracing is enabled."""
@@ -59,22 +67,24 @@ class _CaptureStream(httpx.AsyncByteStream):
             async for chunk in self.stream:
                 self.chunks.append(chunk)
                 yield chunk
-        except BaseException:
-            self._finish("Response stream interrupted")
+        except BaseException as exc:
+            self._finish("Response stream interrupted", exc)
             raise
         else:
             self._finish(None)
 
-    def _finish(self, error):
+    def _finish(self, error, exception=None):
         """Publish the captured response after reading or closing its stream."""
         if not self.done:
             self.done = True
-            self.finish(b"".join(self.chunks), error)
+            self.finish(b"".join(self.chunks), error, exception)
 
     async def aclose(self):
         """Close the wrapped transport or response stream."""
-        self._finish("Response stream closed before completion")
-        await self.stream.aclose()
+        try:
+            self._finish("Response stream closed before completion")
+        finally:
+            await self.stream.aclose()
 
 
 class RecordingTransport(httpx.AsyncBaseTransport):
@@ -90,7 +100,27 @@ class RecordingTransport(httpx.AsyncBaseTransport):
         self, request: httpx.Request
     ) -> httpx.Response:
         """Send the actual request and wrap its response for wire capture."""
-        raw_request = await request.aread()
+        exchange_id = str(uuid.uuid4())
+        try:
+            raw_request = await request.aread()
+        except BaseException as exc:
+            self.trace.event(
+                event="http_request_error",
+                exchange_id=exchange_id,
+                provider=self.protocol,
+                complete=False,
+                **_exception_fields(exc),
+            )
+            raise
+        self.trace.event(
+            event="http_request",
+            exchange_id=exchange_id,
+            provider=self.protocol,
+            method=request.method,
+            path=request.url.path,
+            complete=True,
+            **body_fields(raw_request),
+        )
         body = raw_request.decode("utf-8", "replace")
         # Do not include URL userinfo/query or headers (API keys can live in
         # either).
@@ -106,6 +136,13 @@ class RecordingTransport(httpx.AsyncBaseTransport):
         try:
             response = await self.inner.handle_async_request(request)
         except BaseException as exc:
+            self.trace.event(
+                event="http_exception",
+                exchange_id=exchange_id,
+                provider=self.protocol,
+                complete=False,
+                **_exception_fields(exc),
+            )
             self.trace.write(
                 "provider-wire.jsonl", **row, error=type(exc).__name__
             )
@@ -121,8 +158,24 @@ class RecordingTransport(httpx.AsyncBaseTransport):
         )
         response.extensions["self_context_wire_capture"] = capture
 
-        def finish(data, error):
+        def finish(data, error, exception=None):
             """Save the final response capture for this request."""
+            self.trace.event(
+                event="http_response",
+                exchange_id=exchange_id,
+                provider=self.protocol,
+                status=response.status_code,
+                complete=error is None,
+                error=error,
+                **(
+                    _exception_fields(exception)
+                    if exception is not None
+                    else {}
+                ),
+                capture_point="transport-http-entity-before-content-decoding",
+                content_encoding=response.headers.get("content-encoding"),
+                **body_fields(data),
+            )
             capture.update(
                 response=data.decode("utf-8", "replace"),
                 response_bytes_base64=base64.b64encode(data).decode("ascii"),

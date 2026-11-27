@@ -13,8 +13,8 @@
 [Documentation](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
 
 Self-Context sits between an LLM and its native harness. The model maintains
-an editable working graph and decides which tool observations to fold or
-restore. Task tools and model parameters stay unchanged.
+an editable working graph and decides which complete interaction turns to
+fold or restore. Task tools and model parameters stay unchanged.
 
 ## Why Self-Context?
 
@@ -27,8 +27,9 @@ interaction history.
 
 - **Structured exploration:** record findings, hypotheses and failed attempts;
   link evidence across branches and revise conclusions as the task progresses.
-- **Recoverable observations:** use `fold` to replace long tool results with
-  notes and `unfold` to restore the original results when needed.
+- **Recoverable history:** whole-turn folding replaces a selected turn's
+  assistant content, retained reasoning, tool calls and paired results with one summary message. `unfold`
+  restores the original turn without executing its tools again.
 - **Native harness integration:** retain the agent's task tools and connect
   through OpenAI or Anthropic message interfaces, without retraining the model.
 
@@ -60,7 +61,8 @@ Scores above are the paper's reported means over three runs. Gains are
 **percentage points relative to Vanilla Harness**, not relative percentage
 increases. The original table includes standard deviations and all baselines.
 See [paper results and source data](docs/paper-results.md) for the complete
-numeric snapshot and metric definitions.
+numeric snapshot and metric definitions. These are the paper's reported
+results, not scores from the preparation checks described in this repository.
 
 <details>
 <summary>Component ablations and cumulative success from the paper</summary>
@@ -91,10 +93,13 @@ snapshot and export details.
 
 ## Quick start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run
-from this checkout on Linux/POSIX with Python 3.12:
+Install Git, Python 3.12 and
+[uv](https://docs.astral.sh/uv/getting-started/installation/). On Linux/POSIX,
+clone the repository and run the offline whole-turn-fold demo:
 
 ```sh
+git clone https://github.com/XMUDeepLIT/Self-Context.git
+cd Self-Context
 uv sync --locked
 uv run --no-sync python quick_start.py
 ```
@@ -102,7 +107,7 @@ uv run --no-sync python quick_start.py
 Dependency installation can require network access; the demo itself is offline.
 It runs a deterministic three-turn tool loop through the actual graph and fold
 implementation, using a tiny fictional local archive. Inspect the graph updates,
-folded observation and final answer. Displayed context counts are estimates, not
+folded turn and final answer. Displayed context token counts are estimates, not
 provider-billed tokens. Scripted replies demonstrate engine behavior, not model
 reasoning or benchmark performance. No API key, model, dataset or sandbox is needed.
 
@@ -111,8 +116,8 @@ Actual output excerpt (the full run also prints each working graph):
 ```text
 Self-Context demo | offline mock (no network)
 Turn 1: retrieve(archive:vale) -> 6803 characters
-Fold turn 1: 11770 -> 5055 serialized context characters (exact character count; not model tokens)
-Estimated context tokens: 2894 -> 1215 (character-based estimate: ceil(native._size / 4); NOT model tokenizer or billed tokens)
+Fold turn 1: 12384 -> 5273 serialized context characters (exact character count; not model tokens)
+Estimated context tokens: 3047 -> 1288 (character-based estimate: ceil(native._size / 4); NOT model tokenizer or billed tokens)
 Turn 2: retrieve(archive:larkspur) -> 48 characters
 Turn 3: answer
 Answer: The River Alder runs through Larkspur, Mira Vale's birthplace.
@@ -126,14 +131,20 @@ uv run --no-sync python quick_start.py \
   --upstream http://127.0.0.1:8000/v1 --model Qwen3.8-27B --provider openai
 ```
 
-<details>
-<summary>One native protocol turn and the resulting folded observation</summary>
+Fold replaces a selected interaction turn $(h_t,a_t,o_t)$ with one summary
+message in the critical history. Unfold restores the original turn from the
+native history without executing tools again. See
+[history management](docs/whole-turn-fold.md) for full recordings and their
+validation boundaries.
 
-This ten-line view shows the demo's second reply and the tool observation sent
-in the next request. Graph operations are assistant content; the harness tool
-call remains a native API field, without a commit wrapper. Turn 1 and `f1`
-already exist. Unfold restores the original observation with
-`<node op="unfold" turns="1"/>` inside `<graph>`.
+<details>
+<summary>One native protocol turn and the whole-turn placeholder</summary>
+
+This ten-line view shows the demo's second reply and the placeholder sent in
+the next request. The first turn's assistant content, native
+calls and tool results become one non-executable assistant summary. The
+original harness history is unchanged. Turn 1 and `f1` already exist. Unfold
+restores the original turn with `<node op="unfold" turns="1"/>` inside `<graph>`.
 
 ```text
 assistant.content:
@@ -143,9 +154,9 @@ assistant.content:
 </graph>
 assistant.tool_calls:
 [{"id":"call_2","type":"function","function":{"name":"retrieve","arguments":"{\"document\": \"archive:larkspur\"}"}}]
-next request, folded observation:
-{"role":"tool","tool_call_id":"call_1",
- "content":"Biography: Mira Vale was born in Larkspur. Consult archive:l ... [turn 1 folded by you: archive:vale: birthplace Larkspur; retained in f2. | 6,803 chars; unfold with <node op=\"unfold\" turns=\"1\"/>]"}
+next request, folded turn:
+{"role":"assistant",
+ "content":"[Turn 1 folded by you] archive:vale: birthplace Larkspur; retained in f2. [Original assistant text, reasoning, tool calls and observations hidden. Restore with <node op=\"unfold\" turns=\"1\"/>.]"}
 ```
 
 </details>
@@ -212,8 +223,13 @@ and native actor environments, not weights, datasets or sandbox services.
 | Nine methods | Self-Context, Vanilla, SLA, CLM, SPELL, ACM-Style, Context-Folding, Self-Compacting, MEM1 |
 | Three ablations | Graph-only, Fold-only, Flat-XML |
 
-TB and QC use AgentENV; BCP CLM uses host Docker. Context-Folding and MEM1 use
-inference-time policies. Component licenses and extra runtime requirements apply.
+Terminal-Bench and QwenClawBench use AgentENV by default. For the Self-Context
+method, `NATIVE_BACKEND=docker` selects the host Docker fallback explicitly.
+BCP CLM supports host Docker and AgentENV. See
+[execution environments](docs/execution-environments.md) for prerequisites and
+verified boundaries of AgentENV, DinD and direct Docker.
+Context-Folding and MEM1 use inference-time policies. Component licenses and
+extra runtime requirements apply.
 
 Use [.env.example](.env.example) as a reference; it is not automatically loaded.
 Keep credentials in a private environment file. Wheel users must leave
@@ -292,7 +308,7 @@ src/self_context/          CLI, demo, gateway, protocols and model backends
 src/self_context/engine/   unified graph, history and turn pipeline
 baselines/                baseline integrations and component licenses
 harnesses/                benchmark agents and sandbox transport
-configs/                  model and native runtime settings
+configs/                  model settings and separately locked harness environments
 scripts/                  preparation, matrix and release tools
 provenance/               source references and content manifests
 assets/paper/             original paper figure exports and result snapshots
@@ -310,9 +326,6 @@ First-party Self-Context code is [Apache-2.0](LICENSE). Bundled components retai
 their own licenses and notices in [NOTICE](NOTICE) and [baseline sources](docs/baselines.md).
 CLM is CC BY-NC 4.0. The complete bundle is not unrestricted Apache-2.0 software.
 
-```bibtex
-等待写入citation
-```
-
-See [contributing](CONTRIBUTING.md) for development checks and component
+See [paper results](docs/paper-results.md) for the manuscript snapshot used here
+and [contributing](CONTRIBUTING.md) for development checks and component
 source references.

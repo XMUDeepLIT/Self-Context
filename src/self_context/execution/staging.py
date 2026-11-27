@@ -102,6 +102,17 @@ def prepare(
             streaming_usage=experiment.method
             in qc_runtime.BUFFERED_GATEWAY_METHODS,
         )
+        if settings.native_backend(experiment) == "docker":
+            manifest["native_evidence"] = {
+                "backend": "docker",
+                "actor": "original QC OpenClaw",
+                "docker_image": os.environ["QWENCLAW_DOCKER_IMAGE"],
+                "docker_network": os.environ.get(
+                    "QWENCLAW_DOCKER_NETWORK", "default"
+                ),
+                "image_matches_exported_base": True,
+                "native_verifier": True,
+            }
     if experiment.benchmark == "bcp":
         runner.stage_bcp_layout(site, output)
     if experiment.method == "spell" and experiment.benchmark == "bcp":

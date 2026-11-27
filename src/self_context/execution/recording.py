@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from ..engine.proxy.native_history import HISTORY_SCHEMA
 from ..experiments import Experiment
 from . import judge_transport, settings
 
@@ -19,6 +20,18 @@ def validate(experiment: Experiment, output: Path) -> dict[str, Any]:
     # pylint: disable-next=import-outside-toplevel
     from ..traces import check_full_trace, read_jsonl
 
+    manifest = json.loads((output / "run.json").read_text())
+    expected = {
+        key: getattr(experiment, key)
+        for key in ("model", "benchmark", "method", "seed")
+    }
+    actual = {key: manifest.get(key) for key in expected}
+    if actual != expected:
+        raise ValueError(
+            "Recording run identity does not match requested experiment"
+        )
+    if manifest.get("history_schema") != HISTORY_SCHEMA:
+        raise ValueError("Incompatible history runtime/schema in run.json")
     evidence = {"requested": True, "validated": True, "files": []}
     native_rows = []
     if (
@@ -96,6 +109,21 @@ def validate(experiment: Experiment, output: Path) -> dict[str, Any]:
         evidence["transport"] = report
         evidence["recording_state"] = report["state"]
         evidence["files"].append("transport.full.jsonl")
+    if (
+        experiment.benchmark == "bcp"
+        and experiment.method in settings.PROXY_METHODS
+    ):
+        # Only explicit turn-client validation needs the observer machinery.
+        # pylint: disable-next=import-outside-toplevel
+        from ..engine.proxy.react_recording import validate_client_recording
+
+        client_report = validate_client_recording(output / "client-recording")
+        if client_report["status"] != "PASS":
+            raise ValueError(
+                "Full BCP client recording validation failed: "
+                + json.dumps(client_report)
+            )
+        evidence["client"] = client_report
     if experiment.benchmark == "bcp":
         gate = output / "gate.full.jsonl"
         if not gate.is_file() or not list(read_jsonl(gate)):
@@ -137,6 +165,22 @@ def validate(experiment: Experiment, output: Path) -> dict[str, Any]:
             )
         evidence["judge"] = report
         evidence["files"].append(path.name)
+    evidence["coverage_limitations"] = []
+    if (
+        experiment.benchmark == "qwenclaw"
+        and not settings.uses_installed_actor(experiment)
+    ):
+        evidence["native_final_history_validated"] = False
+        evidence["coverage_limitations"].append(
+            "External QC final tool-complete harness histories are not proven "
+            "by proxy/judge wire records"
+        )
+    if experiment.benchmark == "bcp":
+        evidence["judge_full_transport_validated"] = False
+        evidence["coverage_limitations"].append(
+            "BCP Judge.grade caches/results do not establish full per-attempt "
+            "judge transport recording"
+        )
     return evidence
 
 

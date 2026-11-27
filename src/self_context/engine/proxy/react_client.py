@@ -25,10 +25,25 @@ from self_context.engine.env_bcp import TOOLS_DOC, BCPEnv, load_tasks, prewarm
 # pylint: disable-next=wrong-import-position
 from self_context.engine.parse import parse_bcp_action
 
+# Direct-file CLI execution installs its package path above.
+# pylint: disable-next=wrong-import-position
+from self_context.engine.proxy.react_recording import (
+    EpisodeObserver,
+    ReactJournal,
+    observe,
+    observed_tool_step,
+)
+
 # pylint: disable-next=wrong-import-position
 from self_context.engine.proxy.settings import (
     current_settings,
     initialize_settings,
+)
+
+# pylint: disable-next=wrong-import-position
+from self_context.providers.full_journal import (
+    REQUEST_CONTEXT,
+    _exception_fields,
 )
 
 SYSTEM = (
@@ -294,6 +309,29 @@ class Window:
         )
 
 
+class FixedWindow(Window):
+    """Explicit episode cap; latency/accounting remain the original policy."""
+
+    def __init__(self, concurrency: int) -> None:
+        """Require a positive cap, independent of AIMD or router grants."""
+        if concurrency < 1:
+            raise ValueError("Concurrency must be positive")
+        super().__init__(concurrency)
+        self.concurrency = concurrency
+
+    @property
+    def limit(self) -> int:
+        """Return the fixed episode cap, never the adaptive window."""
+        return self.concurrency
+
+    def status(self) -> str:
+        """Label fixed operation without misrepresenting AIMD state."""
+        return (
+            f"fixed_concurrency={self.limit} inflight={self.inflight} "
+            f"rto={self.rto:.0f}s losses={self.losses}"
+        )
+
+
 def _base(task: dict) -> dict:
     return {
         "task_id": task["task_id"],
@@ -302,7 +340,7 @@ def _base(task: dict) -> dict:
     }
 
 
-async def run_one(
+async def _run_one(
     task: dict,
     proxy: str,
     model: str,
@@ -311,20 +349,23 @@ async def run_one(
     win: Window,
     attempt: int = 0,
     clock: dict | None = None,
+    *,
+    env: BCPEnv,
+    messages: list[dict],
+    observer: EpisodeObserver | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict:
     # Use a fresh session key for each episode attempt.
     """Run one BrowseComp episode and retain its usage and outcome."""
     key = episode_key(model, task["task_id"], attempt)
-    env = BCPEnv(task, max_calls=MAX_TURNS)
-    messages = [
-        {"role": "system", "content": TOOLS_SYSTEM if tools else SYSTEM},
-        {"role": "user", "content": f"Question: {task["question"]}"},
-    ]
     sessions, matches, modes = set(), [], set()
     ptok = ctok = 0
     n_text_only = 0  # tools declared but the reply carried none
     async with httpx.AsyncClient(
-        timeout=None, trust_env=False, headers={"X-Self-Context-Episode": key}
+        timeout=None,
+        trust_env=False,
+        headers={"X-Self-Context-Episode": key},
+        **({"transport": transport} if transport is not None else {}),
     ) as client:
         for _ in range(MAX_TURNS):
             body = {
@@ -424,29 +465,57 @@ async def run_one(
                 )
                 for c in calls:
                     fn = c["function"]
-                    obs = await asyncio.to_thread(
-                        env.step, f"{fn["name"]} {fn["arguments"]}"
-                    )
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": c["id"],
-                            "content": obs,
-                        }
-                    )
+                    action = f"{fn["name"]} {fn["arguments"]}"
+
+                    def append_native_result(
+                        obs: str, call_id=c["id"], messages=messages
+                    ) -> None:
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call_id,
+                                "content": obs,
+                            }
+                        )
+
+                    if observer is not None:
+                        await observed_tool_step(
+                            env, action, observer, append_native_result, c["id"]
+                        )
+                    else:
+                        obs = await asyncio.to_thread(env.step, action)
+                        append_native_result(obs)
                     if env.done:
                         break
             else:
                 action = parse_bcp_action(text) or ""
-                obs = (
-                    await asyncio.to_thread(env.step, action)
-                    if action
-                    else "No action found. End with an Action: line."
-                )
-                messages += [
-                    {"role": "assistant", "content": text},
-                    {"role": "user", "content": f"Observation: {obs}"},
-                ]
+
+                def append_text_result(
+                    obs: str, messages=messages, text=text
+                ) -> None:
+                    if observer is None:
+                        messages.append({"role": "assistant", "content": text})
+                    messages.append(
+                        {"role": "user", "content": f"Observation: {obs}"}
+                    )
+
+                if observer is not None:
+                    messages.append({"role": "assistant", "content": text})
+                if observer is not None and action:
+                    await observed_tool_step(
+                        env, action, observer, append_text_result
+                    )
+                else:
+                    obs = (
+                        await asyncio.to_thread(env.step, action)
+                        if action
+                        else "No action found. End with an Action: line."
+                    )
+                    append_text_result(obs)
+                    if observer is not None:
+                        observe(
+                            observer, {"event": "no_action", "observation": obs}
+                        )
             if env.done:
                 break
             if (
@@ -476,19 +545,127 @@ async def run_one(
     }
 
 
+async def run_one(
+    task: dict,
+    proxy: str,
+    model: str,
+    max_tokens: int,
+    tools: bool,
+    win: Window,
+    attempt: int = 0,
+    clock: dict | None = None,
+    *,
+    observer: EpisodeObserver | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict:
+    """Run one attempt and optionally publish its actual final mutable history.
+
+    The callback receives detached data on success, failure and cancellation.
+    It is invoked after the last appended tool result, not inferred from the
+    preceding HTTP request. No tools are reexecuted for recording.
+    """
+    messages = [
+        {"role": "system", "content": TOOLS_SYSTEM if tools else SYSTEM},
+        {"role": "user", "content": f"Question: {task["question"]}"},
+    ]
+    result, error = None, None
+    context = {
+        "task_id": task["task_id"],
+        "attempt": attempt,
+        "model": model,
+        "episode": episode_key(model, task["task_id"], attempt),
+    }
+    token = REQUEST_CONTEXT.set(context) if observer is not None else None
+    try:
+        if isinstance(observer, ReactJournal):
+            transport = observer.transport(transport)
+        observe(
+            observer, {"event": "episode_attempt_start", "context": context}
+        )
+        env = BCPEnv(task, max_calls=MAX_TURNS)
+        result = await _run_one(
+            task,
+            proxy,
+            model,
+            max_tokens,
+            tools,
+            win,
+            attempt,
+            clock,
+            env=env,
+            messages=messages,
+            observer=observer,
+            transport=transport,
+        )
+        return result
+    except BaseException as exc:
+        error = _exception_fields(exc)
+        observe(
+            observer,
+            {"event": "episode_attempt_error", "context": context, **error},
+        )
+        raise
+    finally:
+        try:
+            observe(
+                observer,
+                {
+                    "event": "episode_attempt_end",
+                    "context": context,
+                    "harness_messages": messages,
+                    "result": result,
+                    "error": error,
+                    "history_observed": True,
+                    "attempt_completed": result is not None,
+                },
+            )
+        finally:
+            if token is not None:
+                REQUEST_CONTEXT.reset(token)
+
+
 def _append_jsonl(path: str, row: dict) -> None:
     """Append one complete journal row before continuing episode bookkeeping."""
     with open(path, "a", encoding="utf-8") as journal:
         journal.write(json.dumps(row) + "\n")
 
 
-async def run_all(tasks: list[dict], args, arm: str) -> int:
+async def run_all(
+    tasks: list[dict],
+    args,
+    arm: str,
+    *,
+    observer: EpisodeObserver | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> int:
     """Schedule episodes with adaptive concurrency and append completed rows."""
     loop = asyncio.get_running_loop()
     loop.set_default_executor(
         ThreadPoolExecutor(64)
     )  # retrieval runs off the loop
-    win = Window(args.max_window)
+    concurrency = getattr(args, "concurrency", None)
+    if concurrency is not None and (concurrency < 1 or args.router):
+        raise ValueError(
+            "Fixed concurrency must be positive and cannot use a router"
+        )
+    if concurrency is not None and args.max_window not in (0, concurrency):
+        raise ValueError("--max-window must be absent or match --concurrency")
+    win = (
+        FixedWindow(concurrency)
+        if concurrency is not None
+        else Window(args.max_window)
+    )
+    observe(
+        observer,
+        {
+            "event": "client_configuration",
+            "concurrency": concurrency,
+            "adaptive": concurrency is None,
+            "max_window": args.max_window,
+            "model": args.model,
+            "task_count": len(tasks),
+        },
+    )
     queue: collections.deque[tuple[dict, int]] = collections.deque(
         (t, 0) for t in tasks
     )
@@ -544,6 +721,11 @@ async def run_all(tasks: list[dict], args, arm: str) -> int:
                 win,
                 attempt,
                 clock,
+                **(
+                    {"observer": observer, "transport": transport}
+                    if observer is not None or transport is not None
+                    else {}
+                ),
             )
             win.task_done(clock.get("model_s", 0.0), time.monotonic() - t_start)
         except Lost as lost:
@@ -656,17 +838,35 @@ async def run_all(tasks: list[dict], args, arm: str) -> int:
         await heartbeat()
         beat = asyncio.create_task(heartbeats())
     tick = asyncio.create_task(ticker())
-    while queue or pending:
-        if not queue:  # wait for a finish (or a retransmit)
-            await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-            pending = {p for p in pending if not p.done()}
-            continue
-        await win.acquire()
-        t, attempt = queue.popleft()
-        task = asyncio.create_task(episode(t, attempt))
-        task.add_done_callback(lambda _: win.release())
-        pending.add(task)
+
+    def reap() -> None:
+        nonlocal pending
+        if observer is not None:
+            for completed in pending:
+                if completed.done():
+                    completed.result()
         pending = {p for p in pending if not p.done()}
+
+    try:
+        while queue or pending:
+            if not queue:  # wait for a finish (or a retransmit)
+                await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                reap()
+                continue
+            await win.acquire()
+            t, attempt = queue.popleft()
+            task = asyncio.create_task(episode(t, attempt))
+            task.add_done_callback(lambda _: win.release())
+            pending.add(task)
+            reap()
+    finally:
+        for task in pending:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        tick.cancel()
+        if beat:
+            beat.cancel()
     tick.cancel()
     if ctl:
         beat.cancel()
@@ -728,6 +928,17 @@ def main() -> None:
         help="router share class: high (iteration runs) is served first, low "
         "(repeat baselines) gets what is left",
     )
+    ap.add_argument(
+        "--concurrency",
+        type=int,
+        default=None,
+        help="Opt-in fixed episode cap (incompatible with --router)",
+    )
+    ap.add_argument(
+        "--record-dir",
+        type=Path,
+        help="Fresh full request/tool/final-history recording directory",
+    )
     ap.add_argument("--max-tokens", type=int, default=1024)
     ap.add_argument("--out", default="")
     ap.add_argument(
@@ -737,6 +948,29 @@ def main() -> None:
     )
     args = ap.parse_args()
 
+    if args.concurrency is not None and (args.concurrency < 1 or args.router):
+        ap.error(
+            "--concurrency must be positive and cannot be combined "
+            "with --router"
+        )
+    if args.concurrency is not None and args.max_window not in (
+        0,
+        args.concurrency,
+    ):
+        ap.error("--max-window must be absent or match --concurrency")
+    if args.record_dir is not None and args.out and Path(args.out).exists():
+        ap.error(
+            "Recorded runs require a fresh --out; "
+            "do not append to active or old results"
+        )
+    observer = (
+        ReactJournal(args.record_dir) if args.record_dir is not None else None
+    )
+    if observer is not None and args.out:
+        # Reserve summaries exclusively too: two fresh record dirs must not
+        # accidentally share an active results file.
+        with Path(args.out).open("x", encoding="utf-8"):
+            pass
     all_tasks = load_tasks(args.tasks)
     tasks = (
         all_tasks[args.offset : args.offset + args.limit]
@@ -766,7 +1000,11 @@ def main() -> None:
     )
     prewarm()
     t0 = time.time()
-    n = asyncio.run(run_all(tasks, args, arm))
+    n = asyncio.run(
+        run_all(
+            tasks, args, arm, **({"observer": observer} if observer else {})
+        )
+    )
     print(f"  [{args.model}] {n} episodes in {time.time() - t0:.0f}s")
 
 

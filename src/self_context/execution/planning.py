@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .. import runner
 from ..config import Site
+from ..engine.proxy.native_history import HISTORY_SCHEMA
 from ..experiments import BENCHMARKS, MODELS, Experiment
 from ..network import Listener
 from . import (
@@ -61,6 +62,7 @@ def plan_launch(
         experiment, site, output, listener, Listener(gate_port), limit
     )
     plan: RunPlan = {
+        "history_schema": HISTORY_SCHEMA,
         "budgets": {},
         "python_requirements": [],
         "environment": {},
@@ -85,6 +87,41 @@ def plan_launch(
         "proxy_port": port,
         "gate_port": gate_port,
         "full_trajectory_requested": True,
+        "recording_validation": {
+            "state": "not_run",
+            "gateway_is_not_final_client_history": True,
+            "required": (
+                [
+                    "native final actor histories including last tool results",
+                    "native verifier grade artifacts",
+                    "provider transport evidence",
+                ]
+                if experiment.benchmark != "bcp"
+                else [
+                    (
+                        "per-attempt final BCP histories including last "
+                        "tool results"
+                    ),
+                    "tool and HTTP journals",
+                    "independent judge records",
+                ]
+            ),
+            "command": [
+                sys.executable,
+                "-m",
+                "self_context.cli",
+                "check-recording",
+                str(output),
+                "--benchmark",
+                experiment.benchmark,
+                "--model",
+                experiment.model,
+                "--method",
+                experiment.method,
+                "--seed",
+                str(experiment.seed),
+            ],
+        },
         "grading": (
             "independent Judge.grade"
             if experiment.benchmark == "bcp"

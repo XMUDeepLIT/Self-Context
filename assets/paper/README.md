@@ -1,7 +1,7 @@
 # Paper figures and result snapshots
 
 These files reproduce the Self-Context manuscript at commit
-`580004ec5732850df384228cefa0ea1ed6e5d2f6`.
+`9cb61652cd51340f18f679ba962dd16efab1f3f8`.
 
 | File | Manuscript source |
 |---|---|

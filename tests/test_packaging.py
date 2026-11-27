@@ -48,11 +48,11 @@ class TestPackaging:
             "baselines/clm/NOTICE",
             "scripts/run_matrix.py",
             "scripts/setup_native.sh",
-            "environments/native/pyproject.toml",
-            "environments/native/uv.lock",
-            "environments/clm/pyproject.toml",
-            "environments/clm/uv.lock",
-            "tools/verify_spell_retention_jvm.py",
+            "configs/environments/native/pyproject.toml",
+            "configs/environments/native/uv.lock",
+            "configs/environments/clm/pyproject.toml",
+            "configs/environments/clm/uv.lock",
+            "scripts/verify_spell_retention_jvm.py",
             "harnesses/native/spell_io/launch.sh",
             "harnesses/native/spell_io/retention.clj",
             "src/self_context/engine/proxy/settings.py",
@@ -63,6 +63,7 @@ class TestPackaging:
         assert len(files) == len(list(self.catalog.asset_files()))
         assert not any(name.startswith("ablations/") for name in files)
         assert "assets/overview.svg" not in files
+        assert not any(name.startswith("environments/") for name in files)
         packages = {
             path.name
             for path in (ROOT / "src").iterdir()
@@ -108,8 +109,8 @@ class TestPackaging:
     ):
         monkeypatch.setattr(self.catalog, "ROOT", tmp_path)
         monkeypatch.setattr(self.catalog, "ROOT_FILES", ())
-        monkeypatch.setattr(self.catalog, "ASSET_TREES", ("environments",))
-        project = tmp_path / "environments/native"
+        monkeypatch.setattr(self.catalog, "ASSET_TREES", ("configs",))
+        project = tmp_path / "configs/environments/native"
         installed = project / ".venv/lib/package"
         installed.mkdir(parents=True)
         for name in ("pyproject.toml", "uv.lock", "NOTICE"):
@@ -119,9 +120,9 @@ class TestPackaging:
         )
         (installed / "__init__.py").write_text("", encoding="utf-8")
         assert set(self.catalog.asset_files()) == {
-            "environments/native/pyproject.toml",
-            "environments/native/uv.lock",
-            "environments/native/NOTICE",
+            "configs/environments/native/pyproject.toml",
+            "configs/environments/native/uv.lock",
+            "configs/environments/native/NOTICE",
         }
 
     def test_source_defaults_unchanged(self):

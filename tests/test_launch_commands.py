@@ -223,7 +223,8 @@ def test_actor_import_path_rejects_invalid_syntax(import_path):
         interfaces.validate_import_path(import_path)
 
 
-def test_local_bcp_launch_uses_parent_helpers(site, monkeypatch):
+@pytest.mark.parametrize("limited", [False, True])
+def test_local_bcp_launch_uses_parent_helpers(site, monkeypatch, limited):
     exp = Experiment("qwen36", "bcp", "self-context", 0)
     calls = []
     monkeypatch.setattr(
@@ -233,7 +234,12 @@ def test_local_bcp_launch_uses_parent_helpers(site, monkeypatch):
     monkeypatch.setattr(runner, "unused_port", lambda: 19998)
     monkeypatch.setattr(settings, "canonical_ids", lambda *args: ["task-1"])
     monkeypatch.setattr(
-        recording, "validate", lambda *args: {"validated": True}
+        recording,
+        "validate",
+        lambda *args: {
+            "validated": True,
+            "coverage_limitations": ["judge"] if limited else [],
+        },
     )
     reserve = runner.reserve_output
 
@@ -268,15 +274,20 @@ def test_local_bcp_launch_uses_parent_helpers(site, monkeypatch):
     )
     from self_context import grading
 
-    monkeypatch.setattr(
-        grading, "grade_bcp", lambda *args: calls.append("grade")
-    )
+    def grade(output, *args):
+        calls.append("grade")
+        (output / "grades.json").write_text('[{"score": 0.5}]')
+
+    monkeypatch.setattr(grading, "grade_bcp", grade)
     report = launching.launch(exp, site, limit=1)
+    assert json.loads(Path(report["grades"]).read_text()) == [{"score": 0.5}]
     assert calls[:3] == ["preflight", "reserve", "stage"]
-    assert report["status"] == "completed"
+    assert report["status"] == (
+        "incomplete-recording" if limited else "completed"
+    )
     manifest = json.loads((site.output_dir / exp.name / "run.json").read_text())
     assert manifest["source_hashes"]
-    assert manifest["status"] == "completed"
+    assert manifest["status"] == report["status"]
     assert "code_version" not in manifest and "result_selection" not in manifest
     assert (
         manifest["commands"][2]["argv"][

@@ -47,6 +47,20 @@ def main(argv=None):
         "check-trace", help="Check recorded full payloads without API calls"
     )
     trace.add_argument("path", type=Path)
+    recording = sub.add_parser(
+        "check-recording",
+        help=(
+            "Read-only post-run native/client recording validation; "
+            "no model calls"
+        ),
+    )
+    recording.add_argument("path", type=Path)
+    recording.add_argument("--benchmark", choices=BENCHMARKS, required=True)
+    recording.add_argument("--model", choices=MODELS, required=True)
+    recording.add_argument(
+        "--method", choices=METHODS | ABLATIONS, required=True
+    )
+    recording.add_argument("--seed", type=int, default=0)
     summary = sub.add_parser(
         "aggregate", help="Summarize complete fresh run grades"
     )
@@ -90,6 +104,23 @@ def main(argv=None):
             ]
         elif args.command == "check-trace":
             report = check_full_trace(args.path)
+        elif args.command == "check-recording":
+            # Keep artifact-validation dependencies out of planning/help.
+            # pylint: disable-next=import-outside-toplevel
+            from .execution.recording import validate
+
+            report = validate(
+                Experiment(
+                    args.model,
+                    args.benchmark,
+                    args.method,
+                    args.seed,
+                ),
+                args.path,
+            )
+            report["status"] = (
+                "INCOMPLETE" if report.get("coverage_limitations") else "PASS"
+            )
         elif args.command == "aggregate":
             report = aggregate(args.runs)
         else:
@@ -102,7 +133,10 @@ def main(argv=None):
             if args.limit < 0:
                 raise ValueError("Task limit must be nonnegative")
             experiment = Experiment(
-                args.model, args.benchmark, args.method, args.seed
+                args.model,
+                args.benchmark,
+                args.method,
+                args.seed,
             )
             report = launch(
                 experiment,
@@ -113,7 +147,9 @@ def main(argv=None):
         print(json.dumps(report, indent=2))
         return (
             1
-            if isinstance(report, dict) and report.get("status") == "FAIL"
+            if isinstance(report, dict)
+            and report.get("status")
+            in {"FAIL", "INCOMPLETE", "incomplete-recording"}
             else 0
         )
     except (ValueError, OSError, RuntimeError) as error:

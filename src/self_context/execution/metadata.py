@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Site
+from ..engine.proxy.native_history import HISTORY_SCHEMA
 from .model import RunPlan
 
 SECRET = re.compile(
@@ -101,6 +102,7 @@ class RunRecord:
         path = output / "run.json"
         data = json.loads(path.read_text())
         data.update(
+            history_schema=HISTORY_SCHEMA,
             commands=plan["commands"],
             resources=plan["resources"],
             environment=plan["environment"],

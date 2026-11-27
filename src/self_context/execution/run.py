@@ -117,7 +117,12 @@ def _launch(
             }
             raise
         manifest["full_trajectory_validation"] = evidence
-        record.save("completed")
+        terminal_status = (
+            "incomplete-recording"
+            if evidence.get("coverage_limitations")
+            else "completed"
+        )
+        record.save(terminal_status)
     except BaseException:
         if experiment.benchmark == "qwenclaw":
             try:
@@ -127,7 +132,7 @@ def _launch(
         record.save("failed")
         raise
     return {
-        "status": "completed",
+        "status": terminal_status,
         "output": str(output),
         "grades": str(output / "grades.json"),
     }

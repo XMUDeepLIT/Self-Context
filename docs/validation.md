@@ -70,7 +70,7 @@ and fresh wheel installation.
 
 ## Optional live GPU portability probe
 
-`tools/validate_gpu_portability.py` runs a small, real local Hugging Face
+`scripts/validate_gpu_portability.py` runs a small, real local Hugging Face
 inference probe through the Self-Context gateway using an in-process HTTPX
 transport backed by actual model generation, not an SGLang server. It is **not**
 a benchmark reproduction, an FP8 validation, or evidence of model-controlled
@@ -91,7 +91,7 @@ by that run.
 From an extracted source directory, using the GPU environment's interpreter:
 
 ```sh
-python tools/validate_gpu_portability.py \
+python scripts/validate_gpu_portability.py \
   --repo-dir "$PWD" \
   --model-dir /path/to/local/checkpoint \
   --output-dir /path/to/private/new-gpu-evidence \
@@ -102,7 +102,7 @@ For a wheel installation, omit `--repo-dir` and locate the packaged script:
 
 ```sh
 RELEASE_ROOT="$(python -m self_context.resources)"
-python "$RELEASE_ROOT/tools/validate_gpu_portability.py" --help
+python "$RELEASE_ROOT/scripts/validate_gpu_portability.py" --help
 ```
 
 Both `--model-dir` and `--output-dir` are required. The output directory must be

@@ -67,7 +67,7 @@ accounting. Transport byte records are configured at the model transport layer.
 With a compiled runtime, use a new private output directory:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python -B tools/verify_spell_retention_jvm.py \
+PYTHONDONTWRITEBYTECODE=1 python -B scripts/verify_spell_retention_jvm.py \
   --runtime /path/to/compiled/spell --output /private/new-spell-io-check
 ```
 

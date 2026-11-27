@@ -703,3 +703,91 @@ class TestModels:
         ]:
             assert flag in result.stdout
         assert "Qwen3.8-27B-FP8" in result.stdout
+
+    def test_serving_explicit_request_cap_dry_run_is_dependency_free(self):
+        serve = ROOT / "scripts/serve_model.sh"
+        help_result = subprocess.run(
+            ["bash", str(serve), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert help_result.returncode == 0
+        assert "--max-running-requests POSITIVE_INT" in help_result.stdout
+        result = subprocess.run(
+            [
+                "bash",
+                str(serve),
+                "--model",
+                "qwen38",
+                "--max-running-requests",
+                "128",
+                "--python",
+                "/nonexistent/python",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "--max-running-requests 128" in result.stdout
+        assert "--max-running-requests 64" not in result.stdout
+        assert "--tp 4 --dp 1" in result.stdout
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "",
+            "0",
+            "000",
+            "-1",
+            "+128",
+            "1.5",
+            "1e3",
+            "one",
+            "128 ",
+            "2147483648",
+            "99999999999999999999999999999999999999",
+            "$(exit 99)",
+        ],
+    )
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_serving_rejects_invalid_request_cap_before_python(
+        self, value, dry_run
+    ):
+        serve = ROOT / "scripts/serve_model.sh"
+        command = [
+            "bash",
+            str(serve),
+            "--model",
+            "qwen38",
+            "--max-running-requests",
+            value,
+            "--python",
+            "/nonexistent/python",
+        ]
+        if dry_run:
+            command.append("--dry-run")
+        result = subprocess.run(
+            command, capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 2, result.stderr
+        assert "Invalid --max-running-requests" in result.stderr
+        assert not result.stdout
+
+    def test_serving_missing_request_cap_value_is_rejected(self):
+        result = subprocess.run(
+            [
+                "bash",
+                str(ROOT / "scripts/serve_model.sh"),
+                "--model",
+                "qwen38",
+                "--max-running-requests",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 2
+        assert "Missing value for --max-running-requests" in result.stderr

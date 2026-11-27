@@ -48,6 +48,7 @@ class ListenerDescription(TypedDict):
 class RunPlan(TypedDict):
     """Serializable commands, resources, limits, and readiness for one run."""
 
+    history_schema: str
     listener: ListenerDescription
     status: str
     experiment: dict[str, Any]
@@ -60,6 +61,7 @@ class RunPlan(TypedDict):
     proxy_port: int
     gate_port: int
     judge_port: NotRequired[int]
+    recording_validation: NotRequired[dict[str, Any]]
     full_trajectory_requested: bool
     grading: str
     budgets: dict[str, Any]

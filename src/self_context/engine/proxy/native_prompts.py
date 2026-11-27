@@ -36,9 +36,9 @@ changes):
   conclusion rests on two lines of work.
 - When the graph shows the task is done, finish rather than re-checking.
 - The conversation is yours to edit too. Once a turn's result is captured in the graph
-  (or turned out useless), fold it: <node op="fold" turns="3,5"/> replaces those turns'
-  results with a one-line stub, keeping your context short and focused. Record what
-  you need BEFORE folding.{fold_note} <node op="unfold" turns="3"/> brings a result back. The
+  (or turned out useless), fold it: <node op="fold" turns="3,5"/> replaces each selected turn's assistant content, tool calls and
+  tool results with one assistant summary note, keeping your context short and focused. Record what
+  you need BEFORE folding.{fold_note} <node op="unfold" turns="3"/> restores the original interaction turn. The
   turn numbers are listed under the graph.{fold_leads}
 - An empty <graph></graph> is fine when nothing changed.{self_rule}"""
 
@@ -89,8 +89,8 @@ Then reply exactly as instructed above (same format, same tools, nothing else ch
 - `parents="a,b"` when a fact rests on two others. `op="remove"` only for a fact that later
   evidence disproved. Ops: add / edit / remove; `op` and `id` are fixed, the rest is yours.
 - A dead end worth remembering is a fact too: one line, type="deadend".
-- Fold turns whose results the graph now holds: <node op="fold" turns="3,5"/> replaces those
-  results with a one-line stub. <node op="unfold" turns="3"/> brings a result back. Turn
+- Fold turns whose results the graph now holds: <node op="fold" turns="3,5"/> replaces each selected turn
+  (assistant content, tool calls and tool results) with one assistant summary note. <node op="unfold" turns="3"/> restores the original interaction turn. Turn
   numbers are listed under the graph.
 - You manage this context yourself; nothing is trimmed for you until the model's window is
   about to overflow. Under the graph you see the turn number, how many turns ago the graph
@@ -209,7 +209,7 @@ You manage your conversation history. Before your normal reply, you may write a
 <graph> block ONLY with fold or unfold operations, then reply exactly as instructed
 above with the same format and tools. Example:
 <graph><node op="fold" turns="3,5">one-line note about these results</node></graph>
-Fold replaces the selected turns' results with your one-line note; unfold restores them:
+Fold replaces each selected interaction turn with your summary note; Unfold restores it:
 <graph><node op="unfold" turns="3"/></graph>. Turn numbers are listed below.
 No working graph is maintained. Nothing is trimmed for you until the model's window is
 about to overflow. You see the turn number and context size below. Finish when the task

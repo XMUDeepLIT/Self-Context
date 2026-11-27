@@ -1045,22 +1045,14 @@ async def test_self_context_native(configure_settings):
     tools = {
         m["tool_call_id"]: m["content"] for m in out if m.get("role") == "tool"
     }
-    assert (
-        "folded by you" in tools["c1"]
-        and len(tools["c1"]) < 400
-        and tools["c3"].startswith("R3 ")
-        and len(tools["c3"]) > 2000
-        and tools["c2"].startswith("R2 ")
-        and len(tools["c2"]) > 2000
-    ), (
-        "folded turn's long result becomes a stub; the latest turn is never folded",
-        str({k: len(v) for k, v in tools.items()}),
-    )
-    assert set(tools) == {
-        "c1",
-        "c2",
-        "c3",
-    }, "every tool call still has its tool message"
+    assert set(tools) == {"c2"}
+    assistants = [m for m in out if m.get("role") == "assistant"]
+    assert len(assistants) == 3
+    assert "folded by you" in assistants[0]["content"]
+    assert "folded by you" in assistants[2]["content"]
+    assert "tool_calls" not in assistants[0]
+    assert "tool_calls" not in assistants[2]
+    assert assistants[1]["tool_calls"][0]["id"] == "c2"
     assert (
         "t1 [folded]" in out[-1]["content"] and "t2:" in out[-1]["content"]
     ), "turn index under the graph marks folded turns"
@@ -1227,13 +1219,13 @@ async def test_self_context_native(configure_settings):
 
     configure_settings(
         ContextSettings(
-            node_guidance=NodeGuidance.REQUIRED_FACTS, folded_result_notes=True
+            node_guidance=NodeGuidance.REQUIRED_FACTS, fold_summary_notes=True
         )
     )
     p104 = protocol_text()
     o104, _ = build_native(conv7, g0, 0, [])
     configure_settings()
-    configure_settings(ContextSettings(folded_result_notes=True))
+    configure_settings(ContextSettings(fold_summary_notes=True))
     p102 = protocol_text()
     configure_settings()
     g4 = Graph()

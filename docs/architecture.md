@@ -41,10 +41,13 @@ remain caller-owned.
 
 ## Context management
 
-`src/self_context/engine` contains the graph, parser, serializer, history builder, and turn
-pipeline. The pipeline constructs working context, applies graph updates and
-fold/unfold requests, and returns the selected action. Protocol adapters handle
-wire representation separately from context policy.
+`src/self_context/engine` contains the graph, parser, serializer, history builder
+and turn pipeline. The native history records original interaction turns
+$(h_t,a_t,o_t)$. History management applies Fold and Unfold to construct the
+critical history; graph management applies edits to the working graph. The next
+model input combines the critical history with the serialized working graph.
+The harness executes the original tool calls. Protocol adapters handle wire
+representation separately from context policy.
 
 Graph and fold ablations use `ContextProfile` in the same engine to configure
 intervention prompts and execution masks. No import overlays are required.

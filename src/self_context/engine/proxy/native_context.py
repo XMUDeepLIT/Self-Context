@@ -5,11 +5,11 @@ from __future__ import annotations
 from ..graph import Graph
 from ..serialize import serialize_errors, serialize_graph2
 from .native_history import (
-    _fold_message,
     _size,
     _step_index,
     _turn_stub,
     _units,
+    fold_turn,
     restore_originals,
 )
 from .native_prompts import (
@@ -51,18 +51,9 @@ def build_native(
     folded = folded or set()
     if folded:
         notes = notes or {}
-        sm = current_settings().self_managed_context
-        # Default: never the latest turn (its result is what the model is about
-        # to act on).
-        # Self mode: the model may fold any turn it has seen, the latest
-        # included.
         turns = [
-            [t[0]]
-            + [
-                _fold_message(m, first + i, notes.get(first + i, ""), force=sm)
-                for m in t[1:]
-            ]
-            if first + i in folded and (sm or i < len(turns) - 1)
+            [fold_turn(t, first + i, notes.get(first + i, ""))]
+            if first + i in folded
             else t
             for i, t in enumerate(turns)
         ]

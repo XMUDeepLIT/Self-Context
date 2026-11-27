@@ -22,10 +22,12 @@ jobs:
         run: sh scripts/setup.sh --native
       - name: Check both installed native SDK environments
         run: |
-          uv pip check --python environments/native/.venv/bin/python
-          uv pip check --python environments/clm/.venv/bin/python
-          uv run --project environments/native --no-sync harbor --help
-          uv run --project environments/clm --no-sync harbor --help
+          uv pip check --python configs/environments/native/.venv/bin/python
+          uv pip check --python configs/environments/clm/.venv/bin/python
+          uv run --project configs/environments/native --no-sync harbor --help
+          uv run --project configs/environments/clm --no-sync harbor --help
+          configs/environments/native/.venv/bin/python -c 'from importlib.metadata import version; assert version("harbor") == "0.20.0"'
+          configs/environments/clm/.venv/bin/python -c 'from importlib.metadata import version; assert version("harbor") == "0.16.1"'
       - name: Check formatting, lint and offline tests
         run: make check
       - name: Smoke test offline onboarding
@@ -68,7 +70,9 @@ jobs:
             test_shared_install_and_window.py test_shared_entrypoints.py \
             test_shared_sse.py test_upstream_retry_policy.py \
             test_quick_start.py test_doctor.py test_context_settings.py \
-            test_ablations.py test_paper_assets.py; do
+            test_ablations.py test_paper_assets.py test_fold_scope.py \
+            test_full_journal.py test_gateway_fold_scope.py \
+            test_react_recording.py test_tb_actor_fixtures.py; do
             cp "tests/$test" "$work/tests/"
           done
           cp -R tests/fixtures "$work/tests/"

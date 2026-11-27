@@ -97,7 +97,7 @@ class ContextSettings:
     free_checkpoint_review: bool = False
     verify_terminal_actions: bool = False
     follow_source_leads: bool = False
-    folded_result_notes: bool = False
+    fold_summary_notes: bool = False
     omit_finish_hint: bool = False
     warn_before_shedding: bool = False
     report_output_usage: bool = False
@@ -230,7 +230,7 @@ class ContextSettings:
                 settings.verify_terminal_actions,
             ),
             follow_source_leads=flag("SELF_CONTEXT_LEADS"),
-            folded_result_notes=flag("SELF_CONTEXT_FOLD_NOTE"),
+            fold_summary_notes=flag("SELF_CONTEXT_FOLD_NOTE"),
             omit_finish_hint=flag("SELF_CONTEXT_NO_FINISH_HINT"),
             warn_before_shedding=flag("SELF_CONTEXT_SHED_WARN"),
             report_output_usage=flag("SELF_CONTEXT_OUT_FACT"),
@@ -327,7 +327,7 @@ class ContextSettings:
             "SELF_CONTEXT_CONCISE_NODES": self.concise_nodes,
             "SELF_CONTEXT_RETAIN_DISPROVED_NODES": self.retain_disproved_nodes,
             "SELF_CONTEXT_LEADS": self.follow_source_leads,
-            "SELF_CONTEXT_FOLD_NOTE": self.folded_result_notes,
+            "SELF_CONTEXT_FOLD_NOTE": self.fold_summary_notes,
             "SELF_CONTEXT_NO_FINISH_HINT": self.omit_finish_hint,
             "SELF_CONTEXT_SHED_WARN": self.warn_before_shedding,
             "SELF_CONTEXT_OUT_FACT": self.report_output_usage,

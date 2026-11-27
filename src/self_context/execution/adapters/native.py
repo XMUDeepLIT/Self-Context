@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
 from ...config import Site
 from ...experiments import Experiment
-from .. import commands, resources, settings
+from .. import bcp_runtime, commands, resources, settings
 from ..model import PlanContext, RunPlan
 
 
@@ -46,12 +47,43 @@ def require_connection(context: PlanContext, plan: RunPlan) -> None:
     """Add the selected backend's connection and ownership requirements."""
     experiment = context.experiment
     method = experiment.method
+    backend = settings.native_backend(experiment)
+    plan["backend"] = backend
+    if backend == "docker":
+        resources.require_file(
+            plan, shutil.which("docker") or "${DOCKER_CLI}", "host Docker CLI"
+        )
+        resources.require_file(
+            plan, bcp_runtime.docker_socket(), "local Docker socket", "socket"
+        )
+        resources.require_file(
+            plan,
+            context.site.root / "harnesses/native/docker.py",
+            "native Docker isolation adapter",
+        )
+        resources.require_file(
+            plan,
+            context.site.root / "harnesses/native/docker_isolation.py",
+            "CPU-only Docker runtime inspection",
+        )
+        if experiment.benchmark == "qwenclaw":
+            resources.require_file(
+                plan,
+                context.site.root
+                / "harnesses/qwenclawbench/docker_transport.py",
+                "native QC Docker transport",
+            )
+            resources.require_environment(
+                plan, "QWENCLAW_DOCKER_IMAGE", "verified OpenClaw image digest"
+            )
     if method != "clm":
         resources.require_environment(
             plan,
             "NATIVE_ADVERTISE_HOST",
-            "host reachable by Firecracker sandbox clients",
+            "host reachable by native task containers/sandboxes",
         )
+    if backend == "docker":
+        return
     for key in (
         "E2B_API_URL",
         "E2B_SANDBOX_URL",

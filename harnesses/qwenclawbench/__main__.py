@@ -12,7 +12,9 @@ from pathlib import Path
 def main():
     """Dispatch the native QwenClawBench actor command."""
     parser = argparse.ArgumentParser(
-        description="Official QwenClawBench CLI over AgentENV (no Docker).",
+        description=(
+            "Official QwenClawBench CLI over AgentENV or explicit host Docker."
+        ),
         epilog=(
             "Following --, pass official arguments: --model PROVIDER/MODEL "
             "--judge MODEL --concurrency 100 --runs 1 --output-dir PATH "
@@ -68,11 +70,13 @@ def main():
         validate_template_map,
     )
 
-    validate_connection(os.environ)
+    backend = os.environ.get("NATIVE_BACKEND", "agentenv")
+    if backend == "agentenv":
+        validate_connection(os.environ)
     profile = validate_profile(args.profile)
-    if (
-        profile["benchmark"] != "qwenclawbench"
-        or profile["owner"] != os.environ["AGENTENV_OWNER"]
+    if profile["benchmark"] != "qwenclawbench" or (
+        backend == "agentenv"
+        and profile["owner"] != os.environ["AGENTENV_OWNER"]
     ):
         parser.error("QwenClawBench profile with matching owner required")
     if not args.openclaw_home.is_dir() or {
@@ -92,7 +96,7 @@ def main():
     templates = validate_template_map(
         args.profile.resolve().parent / profile["template_map"]
     )
-    if len(set(templates.values())) != 1:
+    if backend == "agentenv" and len(set(templates.values())) != 1:
         parser.error(
             "QC official native runner requires one shared verified "
             "OpenClaw template"
@@ -119,9 +123,20 @@ def main():
         runtime_environment=args.runtime_env.resolve(),
         template=next(iter(templates.values())),
         owner=profile["owner"],
+        backend=backend,
+        docker_image=os.environ.get("QWENCLAW_DOCKER_IMAGE", ""),
+        docker_network=os.environ.get("QWENCLAW_DOCKER_NETWORK", "default"),
         exact_context_delegate="131072" if delegate else "",
         patch_receipts=args.patch_receipts.resolve() if delegate else None,
     )
+    if backend == "docker":
+        # Resolve launch-only adapters after dependency-free CLI help.
+        # pylint: disable-next=import-outside-toplevel
+        from harnesses.qwenclawbench.docker_transport import (
+            validate_profile_image,
+        )
+
+        validate_profile_image(args.profile, profile, settings.docker_image)
     native = (
         args.native_args[1:]
         if args.native_args[:1] == ["--"]

@@ -19,7 +19,7 @@ def local_proxy_resources():
 
 
 def test_readme_examples_match_real_demo_output_and_protocol():
-    from self_context.engine.proxy.native_history import _fold_message
+    from self_context.engine.proxy.native_history import fold_turn
     from self_context.resources import resource_root
 
     readme = (resource_root() / "README.md").read_text(encoding="utf-8")
@@ -42,9 +42,13 @@ def test_readme_examples_match_real_demo_output_and_protocol():
     )
     assert json.loads(lines[6]) == reply["tool_calls"]
     notes = demo.fold_notes(demo.parse_graph_ops(reply["content"]))
-    assert json.loads("\n".join(lines[8:])) == _fold_message(
-        report["history"][3], 1, notes[1], force=True
-    )
+    placeholder = json.loads("\n".join(lines[8:]))
+    assert placeholder == fold_turn(report["history"][2:4], 1, notes[1])
+    assert "tool_calls" not in placeholder
+    assert set(placeholder) == {"role", "content"}
+    assert "git clone https://github.com/XMUDeepLIT/Self-Context.git" in readme
+    assert "uv run --no-sync python quick_start.py" in readme
+    assert "--fold-scope" not in readme
 
 
 def test_offline_deterministic_real_graph_and_fold(monkeypatch):

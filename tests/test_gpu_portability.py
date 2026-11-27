@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "tools/validate_gpu_portability.py"
+SCRIPT = ROOT / "scripts/validate_gpu_portability.py"
 
 
 @pytest.fixture
@@ -43,6 +43,25 @@ def test_deterministic_fold_is_separate_from_model_behavior(probe):
     assert result["kind"] == "deterministic_engine_only_not_model_behavior"
     assert result["fold_passed"]
     assert result["restore_passed"]
+    before, folded, restored = (
+        result["before"],
+        result["folded"],
+        result["restored"],
+    )
+    assert set(folded[2]) == {"role", "content"}
+    assert folded[2]["role"] == "assistant"
+    for hidden in (
+        "ASSISTANT_PAYLOAD_1",
+        "REASONING_PAYLOAD_1",
+        "ARGUMENT_PAYLOAD_1",
+        "FIRST_OBSERVATION_PAYLOAD",
+        "call_1",
+    ):
+        assert hidden not in str(folded)
+    assert folded[3:5] == before[4:6]
+    assert before[2]["tool_calls"][0]["id"] == "call_1"
+    assert before[3]["tool_call_id"] == "call_1"
+    assert restored == before
 
 
 def test_default_flags_do_not_create_output(probe, tmp_path):

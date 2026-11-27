@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from ..graph import Graph
+from .native_history import HISTORY_SCHEMA
 from .ptypes import Conversation, Mode
 
 _TOOL_USE_SIGNATURE = "tool_use:%s:%s"
@@ -132,7 +133,7 @@ class Session:
     # a
     # permanent pin would just be a slower way of never shedding anything.
     pinned_steps: set = field(default_factory=set)
-    # self_context: conversation turns whose results the model folded out of its
+    # self_context: interaction turns the model folded out of its
     # context
     folded: set = field(default_factory=set)
     prev_upstream: str = ""
@@ -288,6 +289,7 @@ class SessionStore:
                 sess[sid] = s1
             blob = pickle.dumps(
                 {
+                    "history_schema": HISTORY_SCHEMA,
                     "sessions": sess,
                     "by_prefix": dict(self._by_prefix),
                     "by_weak": dict(self._by_weak),
@@ -310,6 +312,10 @@ class SessionStore:
             return 0
         with open(path, "rb") as fh:
             d = pickle.load(fh)
+        if d.get("history_schema") != HISTORY_SCHEMA:
+            raise ValueError(
+                "Incompatible history runtime/schema in checkpoint"
+            )
         with self._lock:
             self._sessions.update(d.get("sessions") or {})
             self._by_prefix.update(d.get("by_prefix") or {})

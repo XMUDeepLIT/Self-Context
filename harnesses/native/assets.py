@@ -10,6 +10,8 @@ from email.parser import Parser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from harnesses.native.tb_actor_fixtures import verified_project_tests
+
 CONNECTION_KEYS = (
     "E2B_API_URL",
     "E2B_SANDBOX_URL",
@@ -158,6 +160,13 @@ def validate_tasks(root: Path, benchmark: str, expected_count=None):
             if not isinstance(config.get(section), dict):
                 # Keep ValueError for the existing schema-validation API.
                 raise ValueError(f"{task.name}: missing [{section}]")  # noqa: TRY004
+        # Only packaged, byte-bound TB project tests are actor inputs. QC's
+        # independent workspace/verifier boundary is deliberately unchanged.
+        project_tests = (
+            verified_project_tests(task)
+            if benchmark == "terminal-bench"
+            else set()
+        )
         # Grading data belongs to the verifier, never the actor template
         # payload.
         for path in (task / "environment").rglob("*"):
@@ -175,7 +184,10 @@ def validate_tasks(root: Path, benchmark: str, expected_count=None):
                         f"QC verifier helper leaked into actor workspace: "
                         f"{path}"
                     )
-            elif path.name in {"tests", "test.sh", "solution.sh", "task.json"}:
+            elif (
+                path.name in {"tests", "test.sh", "solution.sh", "task.json"}
+                and path not in project_tests
+            ):
                 raise ValueError(
                     f"Verifier material in actor environment: {path}"
                 )

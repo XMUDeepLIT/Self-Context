@@ -6,8 +6,9 @@ usage() {
     cat <<'EOF'
 Usage: serve_model.sh --model qwen36|qwen38 [--output-dir DIR] [--host HOST]
                       [--port PORT] [--gpus 0,1,2,3] [--python PYTHON]
-                      [--manifest PATH] [--dry-run]
-Defaults: ./models, 127.0.0.1, port 8000, python3.
+                      [--manifest PATH] [--max-running-requests POSITIVE_INT] [--dry-run]
+Defaults: ./models, 127.0.0.1, port 8000, python3, max-running-requests 64.
+--max-running-requests sets the request cap (decimal integer, 1..2147483647).
 --gpus explicitly sets CUDA_VISIBLE_DEVICES; otherwise the current environment is used.
 --manifest supplies an external validation manifest; default: checkpoint/download_manifest.json.
 --dry-run prints validation/serving commands without checking files, importing SGLang, or starting a server.
@@ -23,6 +24,7 @@ dry_run=false
 gpus=
 set_gpus=false
 manifest=
+max_running_requests=64
 
 while (($#)); do
     case "$1" in
@@ -34,7 +36,7 @@ while (($#)); do
             dry_run=true
             shift
             ;;
-        --model|--output-dir|--host|--port|--gpus|--python|--manifest)
+        --model|--output-dir|--host|--port|--gpus|--python|--manifest|--max-running-requests)
             if (($# < 2)); then
                 echo "Missing value for $1" >&2
                 exit 2
@@ -44,6 +46,7 @@ while (($#)); do
                 --output-dir) checkpoint_root=$2 ;;
                 --host) host=$2 ;;
                 --port) port=$2 ;;
+                --max-running-requests) max_running_requests=$2 ;;
                 --gpus)
                     gpus=$2
                     set_gpus=true
@@ -66,6 +69,13 @@ while (($#)); do
             ;;
     esac
 done
+
+# Bound the decimal value before arithmetic, imports, or checkpoint validation.
+if ! [[ "$max_running_requests" =~ ^[0-9]+$ && ${#max_running_requests} -le 10 ]] ||
+    ! ((10#$max_running_requests >= 1 && 10#$max_running_requests <= 2147483647)); then
+    echo 'Invalid --max-running-requests: expected an integer in 1..2147483647' >&2
+    exit 2
+fi
 
 case "$model" in
     qwen36) model_name=Qwen3.6-27B ;;
@@ -101,7 +111,7 @@ command=(
     --trust-remote-code --model-path "$model_path"
     --served-model-name "$model_name"
     --tp 4 --dp 1 --context-length 262144 --mem-fraction-static 0.8
-    --max-running-requests 64 --max-mamba-cache-size 320
+    --max-running-requests "$max_running_requests" --max-mamba-cache-size 320
     --dtype bfloat16 --quantization fp8 --tool-call-parser qwen3_coder
     --reasoning-parser qwen3 --enable-metrics --log-level info
     --log-level-http warning --host "$host" --port "$port"

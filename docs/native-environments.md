@@ -22,12 +22,16 @@ paths below, including when `UV_PROJECT_ENVIRONMENT` is set by the caller.
 It does not activate a shell environment, change `.env`, or export launch
 variables into the calling shell.
 
+If upgrading from a checkout with top-level actor environments, rerun the
+installer rather than moving the old virtual environments. Update
+`NATIVE_PYTHON` and `CLM_PYTHON` to the newly printed paths.
+
 ## Profiles
 
 | Project | Interpreter relative to release root | Installed actor SDKs |
 | --- | --- | --- |
-| `environments/native` | `environments/native/.venv/bin/python` | `harbor[e2b]==0.20.0`, `e2b==2.64.0`, `mini-swe-agent==2.4.6` |
-| `environments/clm` | `environments/clm/.venv/bin/python` | `harbor[e2b]==0.16.1`, `e2b==2.64.0` |
+| `configs/environments/native` | `configs/environments/native/.venv/bin/python` | `harbor[e2b]==0.20.0`, `e2b==2.64.0`, `mini-swe-agent==2.4.6` |
+| `configs/environments/clm` | `configs/environments/clm/.venv/bin/python` | `harbor[e2b]==0.16.1`, `e2b==2.64.0` |
 
 ## Offline installation
 
@@ -58,9 +62,10 @@ Both profiles support Python `>=3.12,<3.14`. This matches the CLM actor's Python
 range and the main project's Python minimum. Each profile has its own
 `pyproject.toml` and complete `uv.lock`, using the public PyPI index and hashed
 artifacts. Harbor versions are never combined in one environment. Each profile
-also pins LiteLLM, OpenAI, PyYAML and tiktoken. The CLM dependencies follow
-`baselines/clm/pyproject.toml` and the upstream actor's requirements. Its optional
-Hugging Face tokenizer extra is not required for the default tiktoken path.
+also pins LiteLLM, OpenAI, PyYAML and tiktoken. The CLM SDK profile installs
+locked dependencies, not the CLM actor package. `baselines/clm/pyproject.toml`
+describes that separate package and its entry point. Its optional Hugging Face
+tokenizer extra is not required for the default tiktoken path.
 
 The E2B extra installs the E2B SDK and Dockerfile parser used by Harbor's E2B
 transport. The native profile also installs mini-swe-agent for its local-agent
@@ -77,8 +82,8 @@ Self-Context:
 
 ```sh
 # Run from the release root.
-export NATIVE_PYTHON="$PWD/environments/native/.venv/bin/python"
-export CLM_PYTHON="$PWD/environments/clm/.venv/bin/python"
+export NATIVE_PYTHON="$PWD/configs/environments/native/.venv/bin/python"
+export CLM_PYTHON="$PWD/configs/environments/clm/.venv/bin/python"
 ```
 
 Keep the `.venv/bin/python` paths intact. Resolving their symlinks to the base
@@ -118,7 +123,7 @@ From the release root, check each environment's dependency consistency:
 
 ```sh
 for profile in native clm; do
-  uv pip check --python "environments/$profile/.venv/bin/python"
+  uv pip check --python "configs/environments/$profile/.venv/bin/python"
 done
 ```
 
@@ -156,7 +161,7 @@ Inspect the installed SDK versions without invoking any remote service:
 
 ```sh
 for profile in native clm; do
-  "environments/$profile/.venv/bin/python" -c \
+  "configs/environments/$profile/.venv/bin/python" -c \
     'from importlib.metadata import version; print({p: version(p) for p in ("harbor", "e2b", "litellm", "openai")})'
 done
 ```
@@ -166,7 +171,7 @@ intentionally change dependencies, edit only the selected profile's
 `pyproject.toml`, regenerate that profile's lock, and reinstall:
 
 ```sh
-uv lock --project environments/native --python 3.12
+uv lock --project configs/environments/native --python 3.12
 scripts/setup_native.sh --only native
 ```
 

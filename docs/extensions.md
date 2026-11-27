@@ -7,17 +7,17 @@ a separate configuration and compare it with the standard Self-Context setup.
 
 Add a token-occupancy trigger to the fold instructions. Compare fixed triggers at
 50%, 70%, and 85% of the context window with model-selected timing. Measure task
-score, input tokens, restored observations, and total calls.
+score, input tokens, restored interaction turns, and total calls.
 
-## Source-linked discoveries
+## Source-linked findings
 
-Add a source-turn field to discovery nodes. Resolve node-based unfold requests
+Add a source-turn field to finding nodes. Resolve node-based unfold requests
 to those recorded turns. Compare this with explicit turn-index retrieval using
-task score, retrieval calls, and subsequent use of restored observations.
+task score, retrieval calls, and subsequent use of restored interaction turns.
 
-## Shared discoveries
+## Shared findings
 
-Prompt the model to check for existing discoveries before adding a duplicate and
+Prompt the model to check for existing findings before adding a duplicate and
 link shared evidence to related subgoals. Measure node count, duplicate text,
 graph tokens, and task score. Test the role of multiple parents in a separate
 configuration.
@@ -26,13 +26,13 @@ configuration.
 
 Use editable node attributes and version history to retain short reasons for
 withdrawing hypotheses. Compare repeated failed actions and task score with and
-without these reasons in working context, using the same call budget.
+without these reasons in the working graph, using the same call budget.
 
 ## Graph/history allocation
 
 Compare fixed graph-space caps with a model-selected cap from the same set.
 Charge graph and history against one context allowance. Measure score, graph
-size, discarded observations, and total input tokens.
+size, discarded interaction turns, and total input tokens.
 
 ## Study design
 

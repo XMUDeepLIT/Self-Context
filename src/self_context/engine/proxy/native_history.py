@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import re
 
+HISTORY_SCHEMA = "whole-turn-v1"
+
 ORIGINAL_MAX_CHARS = 100_000  # a stored original longer than this is a runaway
 
 
@@ -108,11 +110,6 @@ def find_repeat(messages: list[dict], sig: str | None) -> tuple[int, bool]:
     return 0, False
 
 
-FOLD_KEEP = (
-    300  # a result this short is left whole: folding it would save nothing
-)
-
-
 def split_folds(ops: list[dict]) -> tuple[list[dict], set[int], set[int]]:
     """Separate history fold operations from working-graph operations."""
     rest, fold, unfold = [], set(), set()
@@ -147,31 +144,6 @@ def fold_notes(ops: list[dict]) -> dict[int, str]:
     return out
 
 
-def _fold_message(m: dict, k: int, note: str = "", force: bool = False) -> dict:
-    c = m.get("content")
-    text = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
-    if (
-        not text
-        or (len(text) <= FOLD_KEEP and not force)
-        or (force and len(text) <= 80)
-    ):
-        return m
-    if note:
-        stub = (
-            text[:60].rstrip() + f" ... [turn {k} folded by you: {note} | "
-            f'{len(text):,} chars; unfold with <node op="unfold" turns="{k}"/>]'
-        )
-        return dict(m, content=stub)
-    # Keep the head (e.g. "Observation:" or a short user instruction) so nothing
-    # the
-    # harness's user said is lost outright; drop the bulk.
-    stub = (
-        text[:160].rstrip() + f" ... [rest of turn {k}'s result folded by you; "
-        f'{len(text):,} chars; unfold with <node op="unfold" turns="{k}"/>]'
-    )
-    return dict(m, content=stub)
-
-
 def _step_index(turns: list[list[dict]], first: int, folded: set[int]) -> str:
     rows = []
     for i, t in enumerate(turns):
@@ -195,3 +167,49 @@ def restore_originals(messages: list[dict], originals: dict) -> list[dict]:
                 m = dict(m, content=originals[key])
         out.append(m)
     return out
+
+
+def fold_turn(turn: list[dict], number: int, note: str = "") -> dict:
+    """Replace one complete raw assistant unit without modifying history.
+
+    Structured calls must have a bijection to their results. Refusing partial
+    units avoids hiding an executable call or leaving orphaned results.
+    """
+    if not turn or turn[0].get("role") != "assistant":
+        raise ValueError("Cannot Fold a non-assistant turn or task instruction")
+    if any(m.get("role") in {"system", "developer"} for m in turn):
+        raise ValueError(
+            "Cannot Fold a turn containing system or developer instructions"
+        )
+    calls = turn[0].get("tool_calls") or []
+    ids = [call.get("id") for call in calls]
+    results = [
+        message.get("tool_call_id")
+        for message in turn[1:]
+        if message.get("role") == "tool"
+    ]
+    if (
+        any(not isinstance(key, str) or not key for key in ids + results)
+        or len(ids) != len(set(ids))
+        or len(results) != len(set(results))
+        or set(ids) != set(results)
+    ):
+        raise ValueError(
+            "Whole-turn Fold requires complete, uniquely paired "
+            "tool calls/results"
+        )
+    summary = " ".join(str(note or "").split())[:400]
+    if not summary:
+        summary = (
+            "No summary supplied; consult the working graph "
+            "or unfold this turn."
+        )
+    return {
+        "role": "assistant",
+        "content": (
+            f"[Turn {number} folded by you] {summary} "
+            "[Original assistant text, reasoning, tool calls and "
+            "observations hidden. "
+            f'Restore with <node op="unfold" turns="{number}"/>.]'
+        ),
+    }

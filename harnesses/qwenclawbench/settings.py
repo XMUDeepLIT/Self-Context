@@ -7,6 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from harnesses.qwenclawbench.docker_transport import (
+    validate_image,
+    validate_network,
+)
+
 
 @dataclass(frozen=True)
 class QwenClawSettings:
@@ -21,6 +26,9 @@ class QwenClawSettings:
     runtime_environment: Path
     template: str
     owner: str
+    backend: str = "agentenv"
+    docker_image: str = ""
+    docker_network: str = "default"
     exact_context_delegate: str = ""
     patch_receipts: Path | None = None
     context_window: int = 131072
@@ -33,6 +41,15 @@ class QwenClawSettings:
         """Validate the native model identity and credential-free API base."""
         if self.model not in ("Qwen3.6-27B", "Qwen3.8-27B"):
             raise ValueError("Supported models: Qwen3.6-27B and Qwen3.8-27B")
+        if self.backend not in {"agentenv", "docker"}:
+            raise ValueError("NATIVE_BACKEND must be agentenv or docker")
+        if self.backend == "docker":
+            validate_image(self.docker_image)
+            validate_network(self.docker_network)
+            if self.policy != "self-context":
+                raise ValueError(
+                    "QC Docker currently supports only Self-Context"
+                )
         parsed = urlsplit(self.base_url)
         if (
             parsed.scheme not in {"http", "https"}
@@ -71,7 +88,10 @@ class QwenClawSettings:
             openclaw_home=Path(environ["NATIVE_OPENCLAW_HOME"]),
             runtime_environment=Path(environ["NATIVE_OPENCLAW_ENV_FILE"]),
             template=environ["NATIVE_QC_TEMPLATE"],
-            owner=environ["AGENTENV_OWNER"],
+            owner=environ.get("AGENTENV_OWNER", "docker-run"),
+            backend=environ.get("NATIVE_BACKEND", "agentenv"),
+            docker_image=environ.get("QWENCLAW_DOCKER_IMAGE", ""),
+            docker_network=environ.get("QWENCLAW_DOCKER_NETWORK", "default"),
             exact_context_delegate=environ.get(
                 "NATIVE_EXACT_CONTEXT_DELEGATE", ""
             ),

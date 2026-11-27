@@ -83,6 +83,9 @@ def check(plan: RunPlan, experiment: Experiment, site: Site) -> None:
 
         host_docker = (
             experiment.benchmark == "bcp" and settings.bcp_backend() == "docker"
+        ) or (
+            experiment.benchmark != "bcp"
+            and settings.native_backend(experiment) == "docker"
         )
         if host_docker:
             bcp_runtime.check_docker_tools()
@@ -169,10 +172,23 @@ def check(plan: RunPlan, experiment: Experiment, site: Site) -> None:
             raise runner.RunConfigurationError(
                 "OpenClaw requires the explicit provider and model entry"
             )
+        if settings.native_backend(experiment) == "docker":
+            # Native resource paths must precede harness imports.
+            # pylint: disable-next=import-outside-toplevel
+            from harnesses.qwenclawbench.docker_transport import (
+                validate_profile_image,
+            )
+
+            validate_profile_image(
+                profile_path, profile, os.environ["QWENCLAW_DOCKER_IMAGE"]
+            )
         templates = json.loads(
             (profile_path.parent / profile["template_map"]).read_text()
         )
-        if len(set(templates.values())) != 1:
+        if (
+            settings.native_backend(experiment) == "agentenv"
+            and len(set(templates.values())) != 1
+        ):
             raise runner.RunConfigurationError(
                 "OpenClaw QC requires one shared verified template"
             )

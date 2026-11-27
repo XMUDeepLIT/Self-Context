@@ -44,6 +44,7 @@ from .providers import (
     WireTrace,
 )
 from .providers.checkpoint import SessionCheckpoint
+from .providers.full_journal import ASGIArchive, FullJournal
 from .providers.metadata import reconcile_stop, restore_usage_details
 from .providers.native_anthropic import (
     BoundAnthropicBackend,
@@ -250,6 +251,11 @@ def create_app(
 
     app = FastAPI(title="Self-Context gateway", lifespan=lifespan)
     app.add_middleware(CancelOnDisconnect)
+    if audit.directory is not None:
+        app.add_middleware(
+            ASGIArchive,
+            journal=FullJournal(audit.directory / "harness.full.jsonl"),
+        )
     app.add_middleware(
         ContextPolicyMiddleware, settings=config.context_settings
     )

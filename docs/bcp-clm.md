@@ -1,6 +1,9 @@
 # BCP CLM
 
-BCP CLM defaults to **Harbor 0.16.1 with direct host Docker and host networking**. The host runs `clm_harness.clm_agent.harness:ClmAgent` through LiteLLM; bash commands and mounted skills run inside the task container. AgentENV is an optional BCP backend. TB and QC use AgentENV only.
+BCP CLM defaults to **Harbor 0.16.1 with direct host Docker and host networking**. The host runs `clm_harness.clm_agent.harness:ClmAgent` through LiteLLM; bash commands and mounted skills run inside the task container. AgentENV is an optional BCP backend. The current native TB and QC integration
+selects AgentENV. See [execution environments](execution-environments.md) for
+the distinction between supported launch paths and host-Docker or DinD
+feasibility tests.
 
 ## Dependencies
 

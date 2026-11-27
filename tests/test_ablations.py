@@ -1,5 +1,7 @@
 """Graph and history visibility controls for each context profile."""
 
+import json
+from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
@@ -38,14 +40,29 @@ def fold_state():
 
 
 @pytest.fixture
-def observation_messages():
-    """Keep a recognizable observation separate from the fold note."""
+def interaction_messages():
+    """Create one complete native interaction with distinct retained fields."""
     return [
         {"role": "system", "content": "system"},
         {"role": "user", "content": "task"},
-        {"role": "assistant", "content": "action"},
+        {
+            "role": "assistant",
+            "content": "unique-original-assistant-content",
+            "reasoning_content": "unique-original-reasoning",
+            "tool_calls": [
+                {
+                    "id": "call1",
+                    "type": "function",
+                    "function": {
+                        "name": "unique-original-action",
+                        "arguments": '{"query":"unique-original-arguments"}',
+                    },
+                }
+            ],
+        },
         {
             "role": "tool",
+            "tool_call_id": "call1",
             "content": "Observation: "
             + "padding " * 20
             + "unique-original-observation " * 100,
@@ -65,11 +82,11 @@ def readback(messages, graph, state):
         event_checkpoint=True,
         self_info={"window": 10000, "ctx_tokens": 100, "since_graph_change": 4},
     )
-    return "\n".join(str(message.get("content", "")) for message in result)
+    return json.dumps(result)
 
 
 def test_profile_gates_operations_and_protocol(
-    profile, fold_state, observation_messages
+    profile, fold_state, interaction_messages
 ):
     operations = parse_graph_ops(
         '<graph><node op="add" id="x">fact</node>'
@@ -95,11 +112,11 @@ def test_profile_gates_operations_and_protocol(
             assert 'op="add"' not in protocol
         else:
             assert remaining == [operations[0]]
-    text = readback(observation_messages, graph, fold_state)
+    text = readback(interaction_messages, graph, fold_state)
     if profile == ContextProfile.FOLD_ONLY:
         assert "Current working graph:" not in text
         assert "graph last changed" not in text
-        assert "[turn 1 folded by you" in text
+        assert "[Turn 1 folded by you" in text
     elif profile == ContextProfile.GRAPH_ONLY:
         assert "Current working graph:" in text
         assert "folded by you" not in text
@@ -138,7 +155,10 @@ def test_six_operations_respect_profile(profile, fold_state):
         )
 
 
-def test_unfold_restores_original_observation(fold_state, observation_messages):
+def test_unfold_restores_complete_original_interaction(
+    fold_state, interaction_messages
+):
+    original = deepcopy(interaction_messages)
     with use_settings(ContextSettings.for_profile(ContextProfile.FOLD_ONLY)):
         _take_folds(
             fold_state,
@@ -147,15 +167,33 @@ def test_unfold_restores_original_observation(fold_state, observation_messages):
                 "</node></graph>"
             ),
         )
-        folded = readback(observation_messages, Graph(), fold_state)
+        folded = readback(interaction_messages, Graph(), fold_state)
         assert "retained-evidence-note" in folded
-        assert "unique-original-observation" not in folded
+        for hidden in (
+            "unique-original-assistant-content",
+            "unique-original-reasoning",
+            "unique-original-action",
+            "unique-original-arguments",
+            "unique-original-observation",
+            "call1",
+        ):
+            assert hidden not in folded
+        assert '"tool_calls"' not in folded
         assert "Current working graph:" not in folded
         assert "graph last changed" not in folded
         _take_folds(
             fold_state,
             parse_graph_ops('<graph><node op="unfold" turns="1"/></graph>'),
         )
-        restored = readback(observation_messages, Graph(), fold_state)
-        assert "unique-original-observation" in restored
+        restored = readback(interaction_messages, Graph(), fold_state)
+        for retained in (
+            "unique-original-assistant-content",
+            "unique-original-reasoning",
+            "unique-original-action",
+            "unique-original-arguments",
+            "unique-original-observation",
+            "call1",
+        ):
+            assert retained in restored
+        assert interaction_messages == original
         assert "folded by you" not in restored
