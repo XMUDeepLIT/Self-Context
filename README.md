@@ -27,7 +27,7 @@ interaction history.
 
 - **Structured exploration:** record findings, hypotheses and failed attempts;
   link evidence across branches and revise conclusions as the task progresses.
-- **Recoverable history:** whole-turn folding replaces a selected turn's
+- **Recoverable history:** folding replaces a selected turn's
   assistant content, retained reasoning, tool calls and paired results with one summary message. `unfold`
   restores the original turn without executing its tools again.
 - **Native harness integration:** retain the agent's task tools and connect
@@ -95,7 +95,7 @@ snapshot and export details.
 
 Install Git, Python 3.12 and
 [uv](https://docs.astral.sh/uv/getting-started/installation/). On Linux/POSIX,
-clone the repository and run the offline whole-turn-fold demo:
+clone the repository and run the offline fold demo:
 
 ```sh
 git clone https://github.com/XMUDeepLIT/Self-Context.git
