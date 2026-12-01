@@ -1,10 +1,10 @@
 # Self-Context
 
-[![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Project Page](https://img.shields.io/badge/project-self--context.github.io-15785c)](https://self-context.github.io/) [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Let a tool-using LLM decide what to remember, what to fold, and what to restore.** Self-Context is an inference-time gateway for long-horizon agents. It adds a working graph and reversible, whole-turn context management to an existing harness, without retraining the model or replacing its task tools.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map)
+[Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Documentation](docs/README.md)
 
 ## Quick start
 
@@ -100,15 +100,26 @@ Doctor and dry-run do not launch experiments. See the [experiment guide](docs/ru
 
 | Where to look | What lives there |
 |---|---|
-| [`src/self_context/`](src/self_context/) | CLI, gateway, model adapters, and the graph/history engine |
-| [`harnesses/`](harnesses/) | Benchmark harnesses and sandbox transports |
-| [`baselines/`](baselines/) | Comparison methods and their integrations |
+| [`src/self_context/`](src/self_context/) | CLI, gateway, protocol codecs, model backends, and the [`engine/`](src/self_context/engine/) graph/history runtime |
+| [`harnesses/`](harnesses/) | Benchmark harnesses and sandbox transports (`native/`, `qwenclawbench/`) |
+| [`baselines/`](baselines/) | Comparison methods, shared context-policy bridges, and pinned adapters |
+| [`configs/`](configs/README.md) | Model, tokenizer, environment, and provenance manifests |
+| [`scripts/`](scripts/README.md) | Environment bootstrap, dataset/model staging, launch, and release tools |
 | [`vendor/bcp/`](vendor/bcp/) | Vendored BrowseComp-Plus data helpers |
-| [`configs/`](configs/) | Model, environment and provenance records |
-| [`scripts/`](scripts/) | Preparation, launch and validation tools |
-| [`docs/`](docs/) and [`tests/`](tests/) | Guides, paper figures, and regression tests |
+| [`docs/`](docs/README.md) and [`tests/`](tests/) | Topic guides, paper snapshots, and offline regression tests |
 
-Start with [Architecture](docs/architecture.md), then see [Contributing](CONTRIBUTING.md) and [Validation](docs/validation.md) before changing the engine.
+Start with [Documentation Index](docs/README.md) and [Architecture](docs/architecture.md), then see [Contributing](CONTRIBUTING.md) and [Validation](docs/validation.md) before changing the engine.
+
+## Citation
+
+```bibtex
+@article{wang2026selfcontext,
+  title   = {Self-Context: Graph-Based Context Self-Management for Long-Horizon Agents},
+  author  = {Wang, Ziheng and Yang, Chengyi and Bao, Renxu and Xiang, Zhishang and Huang, Chengsong and Li, Wenhao and Zhu, Junnan and Qiu, Delai and Wang, Yining and Liu, Shengping and Su, Jinsong},
+  year    = {2026},
+  url     = {https://self-context.github.io/}
+}
+```
 
 ## License
 

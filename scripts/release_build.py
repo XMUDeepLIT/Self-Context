@@ -12,7 +12,7 @@ from pathlib import Path
 from setuptools.command.build_py import build_py
 from setuptools.command.sdist import sdist
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 ASSET_TREES = (
     "src",
     "baselines",
@@ -37,7 +37,6 @@ ROOT_FILES = (
     ".pylintrc",
     "Makefile",
     "setup.py",
-    "release_build.py",
     "quick_start.py",
 )
 SUFFIXES = {

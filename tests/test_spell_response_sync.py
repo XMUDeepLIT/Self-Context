@@ -290,7 +290,7 @@ def test_cancellation_during_transfer_never_publishes_partial_response(
 
 def test_response_bridge_is_in_release_asset_catalog():
     spec = importlib.util.spec_from_file_location(
-        "_spell_sync_catalog", ROOT / "release_build.py"
+        "_spell_sync_catalog", ROOT / "scripts/release_build.py"
     )
     catalog = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(catalog)

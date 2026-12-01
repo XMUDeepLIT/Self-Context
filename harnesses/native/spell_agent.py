@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from harbor.models.trial.paths import EnvironmentPaths
 
@@ -39,7 +39,7 @@ class SpellTBAgent(OriginalSpellTBAgent):
                 response_environment = SpellResponseEnvironment(
                     environment,
                     owner,
-                    str(Path(EnvironmentPaths.agent_dir) / self._RESP),
+                    str(PurePosixPath(EnvironmentPaths.agent_dir) / self._RESP),
                     self.logs_dir / self._RESP,
                 )
                 await super().run(instruction, response_environment, context)

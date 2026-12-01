@@ -205,7 +205,7 @@ class TestBaselineSources:
                 ".jsonl",
             }
             if path.suffix == ".yaml":
-                assert str(path) == "baselines/acm/policy.yaml"
+                assert path.as_posix() == "baselines/acm/policy.yaml"
             assert row["bytes"] < 200000
             assert not (ROOT / path).is_symlink()
             VENDOR.scan((ROOT / path).read_bytes(), str(path))

@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import re
 from pathlib import Path
 from typing import NotRequired, TypedDict
@@ -70,85 +71,121 @@ def inspect(root: Path) -> ReleaseReport:
         }
     problems: list[ReleaseProblem] = []
     checked = 0
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root)
-        if any(part in IGNORED for part in relative.parts):
-            continue
-        if RETIRED_IDENTIFIER in relative.as_posix().casefold():
-            problems.append(
-                {
-                    "path": str(relative),
-                    "reason": "Retired project identifier in path",
-                }
-            )
-        if path.is_symlink():
-            problems.append(
-                {"path": str(relative), "reason": "Symlink in source release"}
-            )
-            continue
-        if path.is_dir():
-            if path.name in PRIVATE_DIRS:
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        kept_dirs: list[str] = []
+        base = Path(dirpath)
+        for name in dirnames:
+            if name in IGNORED:
+                continue
+            path = base / name
+            relative = path.relative_to(root)
+            if RETIRED_IDENTIFIER in relative.as_posix().casefold():
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "reason": "Retired project identifier in path",
+                    }
+                )
+            if path.is_symlink():
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "reason": "Symlink in source release",
+                    }
+                )
+                continue
+            if name in PRIVATE_DIRS:
                 problems.append(
                     {
                         "path": str(relative),
                         "reason": "Runtime artifact directory",
                     }
                 )
-            continue
-        if not path.is_file():
-            continue
-        checked += 1
-        if path.suffix in WEIGHTS or path.name.endswith(".jsonl.gz"):
-            problems.append(
-                {
-                    "path": str(relative),
-                    "reason": "Weights or compressed run data",
-                }
-            )
-        if path.name.startswith(".env") and path.name != ".env.example":
-            problems.append(
-                {"path": str(relative), "reason": "Private environment file"}
-            )
-        if path.stat().st_size > 5_000_000:
-            problems.append(
-                {
-                    "path": str(relative),
-                    "reason": "Review file larger than 5 MB",
-                }
-            )
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        for number, line in enumerate(text.splitlines(), 1):
-            if RETIRED_IDENTIFIER in line.casefold():
+                continue
+            kept_dirs.append(name)
+        dirnames[:] = kept_dirs
+
+        for name in filenames:
+            if name in IGNORED:
+                continue
+            path = base / name
+            relative = path.relative_to(root)
+            if RETIRED_IDENTIFIER in relative.as_posix().casefold():
                 problems.append(
                     {
                         "path": str(relative),
-                        "line": number,
-                        "reason": "Retired project identifier in text",
+                        "reason": "Retired project identifier in path",
                     }
                 )
-            if INTERNAL_PATH.search(line) or PRIVATE_ADDRESS.search(line):
+            if path.is_symlink():
                 problems.append(
                     {
                         "path": str(relative),
-                        "line": number,
-                        "reason": "Internal infrastructure reference; value "
-                        "withheld",
+                        "reason": "Symlink in source release",
                     }
                 )
-            if CREDENTIAL.search(line):
+                continue
+            if not path.is_file():
+                continue
+            checked += 1
+            if path.suffix in WEIGHTS or path.name.endswith(".jsonl.gz"):
                 problems.append(
                     {
                         "path": str(relative),
-                        "line": number,
-                        "reason": (
-                            "Possible embedded credential; value withheld"
-                        ),
+                        "reason": "Weights or compressed run data",
                     }
                 )
+            if path.name.startswith(".env") and path.name != ".env.example":
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "reason": "Private environment file",
+                    }
+                )
+            if path.stat().st_size > 5_000_000:
+                problems.append(
+                    {
+                        "path": str(relative),
+                        "reason": "Review file larger than 5 MB",
+                    }
+                )
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            for number, line in enumerate(text.splitlines(), 1):
+                if RETIRED_IDENTIFIER in line.casefold():
+                    problems.append(
+                        {
+                            "path": str(relative),
+                            "line": number,
+                            "reason": "Retired project identifier in text",
+                        }
+                    )
+                if INTERNAL_PATH.search(line) or PRIVATE_ADDRESS.search(line):
+                    problems.append(
+                        {
+                            "path": str(relative),
+                            "line": number,
+                            "reason": (
+                                "Internal infrastructure reference; "
+                                "value withheld"
+                            ),
+                        }
+                    )
+                if CREDENTIAL.search(line):
+                    problems.append(
+                        {
+                            "path": str(relative),
+                            "line": number,
+                            "reason": (
+                                "Possible embedded credential; value withheld"
+                            ),
+                        }
+                    )
     return {
         "status": "PASS" if not problems else "FAIL",
         "files_checked": checked,

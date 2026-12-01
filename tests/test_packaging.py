@@ -19,7 +19,7 @@ class TestPackaging:
     @pytest.fixture(autouse=True)
     def setup_catalog(self):
         spec = importlib.util.spec_from_file_location(
-            "release_catalog", ROOT / "release_build.py"
+            "release_catalog", ROOT / "scripts/release_build.py"
         )
         self.catalog = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.catalog)

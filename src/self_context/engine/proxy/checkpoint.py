@@ -6,18 +6,27 @@ Load only trusted, run-owned files: unpickling can execute Python code.
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import hashlib
 import json
 import os
 import secrets
 import stat
 import tempfile
+import time
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 
 from .session import SessionStore
+
+msvcrt = None  # type: ignore[assignment]
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
+    import msvcrt  # type: ignore[no-redef]
+
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
 def _digest(path: Path) -> str:
@@ -65,11 +74,10 @@ class SessionCheckpoint:
             if directory
             else stat.S_ISREG(info.st_mode)
         )
-        if (
-            not valid_type
-            or info.st_uid != os.geteuid()
-            or info.st_mode & 0o022
-        ):
+        untrusted_posix = hasattr(os, "geteuid") and (
+            info.st_uid != os.geteuid() or bool(info.st_mode & 0o022)
+        )
+        if not valid_type or path.is_symlink() or untrusted_posix:
             raise PermissionError(
                 "Session checkpoint requires a run-owned private-write location"
             )
@@ -94,20 +102,36 @@ class SessionCheckpoint:
     def _locked(self):
         """Hold the process-shared lock while accessing checkpoint state."""
         fd = os.open(
-            self._side(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
+            self._side(".lock"), os.O_CREAT | os.O_RDWR | _O_NOFOLLOW, 0o600
         )
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            else:  # pragma: no cover - Windows file-range lock
+                while True:
+                    try:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.01)
             yield
         finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            else:  # pragma: no cover - Windows file-range unlock
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
             os.close(fd)
 
     def _atomic(self, path: Path, data: str) -> None:
         """Write private sidecar data and atomically replace the destination."""
         temp = Path(str(path) + ".tmp-" + self.token)
         fd = os.open(
-            temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600
+            temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | _O_NOFOLLOW, 0o600
         )
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:

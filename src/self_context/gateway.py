@@ -22,6 +22,7 @@ from self_context.engine.proxy.adapters import (
     parse_anthropic_request,
     parse_openai_request,
 )
+from self_context.engine.proxy.checkpoint import SessionCheckpoint
 from self_context.engine.proxy.disconnect import CancelOnDisconnect
 from self_context.engine.proxy.pipeline import passthrough_openai, run_turn
 from self_context.engine.proxy.ptypes import MODES, pick_mode
@@ -33,6 +34,7 @@ from self_context.engine.proxy.settings import (
     current_settings,
     use_settings,
 )
+from self_context.engine.proxy.sse import anthropic_stream, openai_stream
 from self_context.engine.proxy.upstream import UpstreamError
 
 from .protocols import ProtocolError, codec_for
@@ -43,7 +45,6 @@ from .providers import (
     ProviderError,
     WireTrace,
 )
-from .providers.checkpoint import SessionCheckpoint
 from .providers.full_journal import ASGIArchive, FullJournal
 from .providers.metadata import reconcile_stop, restore_usage_details
 from .providers.native_anthropic import (
@@ -52,7 +53,6 @@ from .providers.native_anthropic import (
     ResolvedStore,
 )
 from .providers.relay import relay_openai
-from .providers.sse import anthropic_stream, openai_stream
 from .providers.transport import HTTPTransport
 
 
