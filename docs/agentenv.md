@@ -11,7 +11,7 @@ host-Docker feasibility and their distinct validation requirements. Use Python 3
 Supply these assets before preparing a profile:
 
 - Task exports and their trusted SHA-256 manifests.
-- Harbor source/package export with the required file layout and version listed in `configs/provenance/native_sources.json`.
+- Harbor source/package export with the required file layout and version listed in `benchmarks/configs/provenance/native_sources.json`.
 - For ACM, mini-swe-agent source and the offline bundle containing CPython, uv, wheels, requirements and the musl repair.
 - A task-ID-to-template map covering every task. TB can use a different template per task; the official QC runner requires one shared OpenClaw template.
 - For QC, the dataset export as well as the converted Harbor tasks. The template must include OpenClaw, its tools, the `node` user and grading dependencies.
@@ -84,4 +84,4 @@ python3.12 scripts/check_native.py --profile /path/to/new-stage/profile.json --c
 
 ## Licenses
 
-Preserve `harnesses/NOTICE.md` and the Harbor Apache-2.0, mini-swe-agent MIT and QwenClawBench MIT notices in `harnesses/licenses/`. External tasks, wheels, OpenClaw assets and policy packages have their own access and redistribution terms.
+Preserve `benchmarks/harnesses/NOTICE.md` and the Harbor Apache-2.0, mini-swe-agent MIT and QwenClawBench MIT notices in `benchmarks/harnesses/licenses/`. External tasks, wheels, OpenClaw assets and policy packages have their own access and redistribution terms.

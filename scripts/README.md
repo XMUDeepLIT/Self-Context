@@ -5,7 +5,7 @@ Utility scripts are grouped by workflow stage. Run Python scripts through `uv ru
 ## Environment and Release Packaging
 
 - [`setup.sh`](setup.sh): Bootstrap the locked Python 3.12 developer environment (pass `--native` to also sync isolated Harbor environments).
-- [`setup_native.sh`](setup_native.sh): Sync `configs/environments/native` and `configs/environments/clm`.
+- [`setup_native.sh`](setup_native.sh): Sync `benchmarks/configs/environments/native` and `benchmarks/configs/environments/clm`.
 - [`check_release.py`](check_release.py): Scan the source tree for accidental credentials, weights, or private paths before packaging.
 - [`release_build.py`](release_build.py): Setuptools `build_py` and `sdist` hooks defining the explicit release file catalog used by [`setup.py`](../setup.py).
 

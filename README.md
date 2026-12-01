@@ -101,12 +101,10 @@ Doctor and dry-run do not launch experiments. See the [experiment guide](docs/ru
 | Where to look | What lives there |
 |---|---|
 | [`src/self_context/`](src/self_context/) | CLI, gateway, protocol codecs, model backends, and the [`engine/`](src/self_context/engine/) graph/history runtime |
-| [`harnesses/`](harnesses/) | Benchmark harnesses and sandbox transports (`native/`, `qwenclawbench/`) |
-| [`baselines/`](baselines/) | Comparison methods, shared context-policy bridges, and pinned adapters |
-| [`configs/`](configs/README.md) | Model, tokenizer, environment, and provenance manifests |
+| [`benchmarks/`](benchmarks/README.md) | Benchmark [`harnesses/`](benchmarks/harnesses/), comparison [`baselines/`](benchmarks/baselines/), [`configs/`](benchmarks/configs/README.md), and [`vendor/bcp/`](benchmarks/vendor/bcp/) helpers |
 | [`scripts/`](scripts/README.md) | Environment bootstrap, dataset/model staging, launch, and release tools |
-| [`vendor/bcp/`](vendor/bcp/) | Vendored BrowseComp-Plus data helpers |
-| [`docs/`](docs/README.md) and [`tests/`](tests/) | Topic guides, paper snapshots, and offline regression tests |
+| [`docs/`](docs/README.md) | Architecture, protocol, reproduction guides, and paper result snapshots |
+| [`tests/`](tests/) | Offline unit, gateway, protocol, and release-hygiene regression tests |
 
 Start with [Documentation Index](docs/README.md) and [Architecture](docs/architecture.md), then see [Contributing](CONTRIBUTING.md) and [Validation](docs/validation.md) before changing the engine.
 

@@ -42,31 +42,31 @@ class TestPackaging:
             "src/self_context/doctor.py",
             "src/self_context/config.py",
             "src/self_context/engine/graph.py",
-            "configs/models.json",
-            "configs/provenance/aux_tokenizers.json",
-            "configs/provenance/baseline_sources.json",
-            "configs/provenance/bcp_sources.json",
-            "configs/provenance/model_metadata.json",
-            "configs/provenance/native-docker-backend.md",
-            "configs/provenance/native_sources.json",
-            "configs/provenance/tb-actor-fixtures.md",
-            "configs/provenance/whole-turn-fold.md",
-            "configs/native/mini_swe.yaml",
-            "harnesses/native/launch.py",
-            "baselines/clm/LICENSE",
-            "baselines/clm/NOTICE",
+            "benchmarks/configs/models.json",
+            "benchmarks/configs/provenance/aux_tokenizers.json",
+            "benchmarks/configs/provenance/baseline_sources.json",
+            "benchmarks/configs/provenance/bcp_sources.json",
+            "benchmarks/configs/provenance/model_metadata.json",
+            "benchmarks/configs/provenance/native-docker-backend.md",
+            "benchmarks/configs/provenance/native_sources.json",
+            "benchmarks/configs/provenance/tb-actor-fixtures.md",
+            "benchmarks/configs/provenance/whole-turn-fold.md",
+            "benchmarks/configs/native/mini_swe.yaml",
+            "benchmarks/harnesses/native/launch.py",
+            "benchmarks/baselines/clm/LICENSE",
+            "benchmarks/baselines/clm/NOTICE",
             "scripts/run_matrix.py",
             "scripts/setup_native.sh",
-            "configs/environments/native/pyproject.toml",
-            "configs/environments/native/uv.lock",
-            "configs/environments/clm/pyproject.toml",
-            "configs/environments/clm/uv.lock",
+            "benchmarks/configs/environments/native/pyproject.toml",
+            "benchmarks/configs/environments/native/uv.lock",
+            "benchmarks/configs/environments/clm/pyproject.toml",
+            "benchmarks/configs/environments/clm/uv.lock",
             "scripts/verify_spell_retention_jvm.py",
-            "harnesses/native/spell_io/launch.sh",
-            "harnesses/native/spell_io/retention.clj",
+            "benchmarks/harnesses/native/spell_io/launch.sh",
+            "benchmarks/harnesses/native/spell_io/retention.clj",
             "src/self_context/engine/proxy/settings.py",
-            "baselines/spell/upstream/data/pricing.edn",
-            "baselines/spell/upstream/resources/skills/.spell-skills-root",
+            "benchmarks/baselines/spell/upstream/data/pricing.edn",
+            "benchmarks/baselines/spell/upstream/resources/skills/.spell-skills-root",
         ):
             assert name in files
         assert len(files) == len(list(self.catalog.asset_files()))
@@ -95,7 +95,9 @@ class TestPackaging:
         import json
 
         manifest = json.loads(
-            (ROOT / "configs/provenance/baseline_sources.json").read_text()
+            (
+                ROOT / "benchmarks/configs/provenance/baseline_sources.json"
+            ).read_text()
         )
         baseline_files = {row["path"] for row in manifest["files"]}
         baseline_files.update(manifest["support_files"])
@@ -120,8 +122,8 @@ class TestPackaging:
     ):
         monkeypatch.setattr(self.catalog, "ROOT", tmp_path)
         monkeypatch.setattr(self.catalog, "ROOT_FILES", ())
-        monkeypatch.setattr(self.catalog, "ASSET_TREES", ("configs",))
-        project = tmp_path / "configs/environments/native"
+        monkeypatch.setattr(self.catalog, "ASSET_TREES", ("benchmarks",))
+        project = tmp_path / "benchmarks/configs/environments/native"
         installed = project / ".venv/lib/package"
         installed.mkdir(parents=True)
         for name in ("pyproject.toml", "uv.lock", "NOTICE"):
@@ -131,9 +133,9 @@ class TestPackaging:
         )
         (installed / "__init__.py").write_text("", encoding="utf-8")
         assert set(self.catalog.asset_files()) == {
-            "configs/environments/native/pyproject.toml",
-            "configs/environments/native/uv.lock",
-            "configs/environments/native/NOTICE",
+            "benchmarks/configs/environments/native/pyproject.toml",
+            "benchmarks/configs/environments/native/uv.lock",
+            "benchmarks/configs/environments/native/NOTICE",
         }
 
     def test_source_defaults_unchanged(self):

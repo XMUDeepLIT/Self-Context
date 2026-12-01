@@ -74,7 +74,7 @@ def check_native(
         checked.update(built["environment"])
         if experiment.method == "acm":
             checked["NATIVE_POLICY_PAYLOAD"] = str(
-                site.root / "baselines/acm/payload"
+                site.baselines_dir / "acm/payload"
             )
     # Dependency sources may be read-only.
     checked["PYTHONDONTWRITEBYTECODE"] = "1"

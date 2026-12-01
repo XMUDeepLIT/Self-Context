@@ -12,7 +12,9 @@ def main(argv=None):
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--build", type=Path, default=root / "vendor/bcp/data/build"
+        "--build",
+        type=Path,
+        default=root / "benchmarks/vendor/bcp/data/build",
     )
     parser.add_argument(
         "--tokenizer",

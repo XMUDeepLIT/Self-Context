@@ -16,7 +16,9 @@ def package_root() -> Path:
 def provenance() -> dict:
     """Read the recorded BCP source and data inventory."""
     return json.loads(
-        (package_root() / "configs/provenance/bcp_sources.json").read_text()
+        (
+            package_root() / "benchmarks/configs/provenance/bcp_sources.json"
+        ).read_text()
     )
 
 
@@ -78,7 +80,7 @@ def check_tasks(rows: list[dict], expected: dict) -> None:
 
 def load_vendor(name: str):
     """Import only our bundled module, without sibling projects on sys.path."""
-    path = package_root() / "vendor/bcp/src" / (name + ".py")
+    path = package_root() / "benchmarks/vendor/bcp/src" / (name + ".py")
     spec = importlib.util.spec_from_file_location(
         "_self_context_bcp_" + name, path
     )

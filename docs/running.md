@@ -55,7 +55,7 @@ there is no implicit resume or infrastructure retry.
 | SLA | `sla` | Bundled gateway and adapters |
 | CLM | `clm` | `SELF_CONTEXT_CLM_PATH`, `CLM_PYTHON`, Harbor 0.16.1 profile |
 | SPELL | `spell` | `SPELL_BUNDLE`, `SPELL_RUNTIME_ROOT` for BCP; `SELF_CONTEXT_SHIM/musl_shim.sh` for native actors |
-| ACM-Style | `acm` | Bundled controller and `baselines/acm/policy.yaml` |
+| ACM-Style | `acm` | Bundled controller and `benchmarks/baselines/acm/policy.yaml` |
 | Context-Folding | `context-folding` | `SELF_CONTEXT_FOLDAGENT_PATH`, `SELF_CONTEXT_FOLDING_BOOKKEEPING_TOKENIZER`; BCP also needs `FOLD_CPU_REQUEST`, `FOLD_TOOL_WORKERS` |
 | Self-Compacting | `self-compacting` | Source inputs in its baseline manifest |
 | MEM1 | `mem1` | Source inputs in its baseline manifest |
@@ -104,7 +104,7 @@ export BCP_CLM_PROFILE="$DATA_DIR/bcp-clm-docker/profile.json"
 self-context run --model qwen38 --benchmark bcp --method clm --seed 0 --limit 2 --dry-run
 ```
 
-Run `baselines/clm/bcp_search_service.py` at `BCP_SEARCH_URL` as described in
+Run `benchmarks/baselines/clm/bcp_search_service.py` at `BCP_SEARCH_URL` as described in
 [BCP CLM](bcp-clm.md). Host-network Docker can reach loopback retrieval. The CLM
 model client is host-side and needs no `BCP_MODEL_PUBLIC_URL` or E2B credentials.
 
@@ -126,7 +126,7 @@ Prepare profiles and interpreters using [native launch](native-launch.md):
 
 Keep interpreter paths as supplied, including virtualenv `bin/python` symlinks.
 ACM, SPELL, and CLM use their installed actors. Other TB methods use
-`configs/native/mini_swe.yaml`; `NATIVE_METHOD_CONFIG` overrides it. Other QC
+`benchmarks/configs/native/mini_swe.yaml`; `NATIVE_METHOD_CONFIG` overrides it. Other QC
 methods use OpenClaw. Full-round concurrency is 89 for TB and 100 for QC, with
 one attempt and zero infrastructure retries.
 

@@ -36,7 +36,7 @@ def requirements(plan: RunPlan, site: Site) -> None:
             )
         resources.require_file(
             plan,
-            site.root / "harnesses/native/agentenv16.py",
+            site.harnesses_dir / "native/agentenv16.py",
             "CLM Harbor 0.16.1 AgentENV adapter",
         )
     else:

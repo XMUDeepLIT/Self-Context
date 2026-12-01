@@ -111,7 +111,7 @@ class GatewayConfig:
                 "SELF_CONTEXT_UPSTREAM_EXTRA must be a JSON object"
             )
         return cls(
-            provider=environ.get("SELF_CONTEXT_PROVIDER", "openai"),
+            provider=provider,
             base_url=environ.get(
                 "SELF_CONTEXT_UPSTREAM_URL", "http://127.0.0.1:8000/v1"
             ),
@@ -148,7 +148,7 @@ class GatewayConfig:
         return cls.from_environment()
 
 
-def _error(wire: str, status: int, message: str):
+def _error(wire: str, status: int, message: str) -> JSONResponse:
     """Build a payload-free error in the harness's wire protocol."""
     kind = (
         "authentication_error"
@@ -161,6 +161,61 @@ def _error(wire: str, status: int, message: str):
     if wire == "anthropic":
         payload["type"] = "error"
     return JSONResponse(payload, status_code=status)
+
+
+def _session_headers(mode: str, session_id: str, match: str) -> dict[str, str]:
+    """Build diagnostic response headers identifying the active session."""
+    return {
+        "X-Self-Context-Mode": mode,
+        "X-Self-Context-Session": session_id,
+        "X-Self-Context-Match": match,
+    }
+
+
+def _is_authorized(request: Request, wire: str, gateway_api_key: str) -> bool:
+    """Compare harness credentials without exposing provider credentials."""
+    if not gateway_api_key:
+        return True
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    supplied = token if scheme.lower() == "bearer" else ""
+    if wire == "anthropic":
+        supplied = request.headers.get("x-api-key") or supplied
+    return secrets.compare_digest(supplied.encode(), gateway_api_key.encode())
+
+
+def _build_backend(
+    config: GatewayConfig,
+    audit: WireTrace,
+    transport: httpx.AsyncBaseTransport | None,
+) -> ModelBackend:
+    """Construct the configured model provider backend."""
+    options = {
+        "base_url": config.base_url,
+        "api_key": config.api_key,
+        "timeout": config.timeout,
+        "transport": transport,
+        "trace": audit,
+    }
+    if config.provider == "openai":
+        return OpenAIBackend(
+            model=config.model,
+            runtime=config.context_settings.runtime,
+            extra=config.provider_extra,
+            **options,
+        )
+    if config.max_tokens is None:
+        raise ValueError("SELF_CONTEXT_ANTHROPIC_MAX_TOKENS is required")
+    http = HTTPTransport(
+        version=config.anthropic_version,
+        retries=config.context_settings.runtime.upstream_retries,
+        **options,
+    )
+    return AnthropicBackend(
+        model=config.model,
+        max_tokens=config.max_tokens,
+        transport=http,
+        extra=config.provider_extra,
+    )
 
 
 class ContextPolicyMiddleware:
@@ -179,118 +234,39 @@ class ContextPolicyMiddleware:
             await self.app(scope, receive, send)
 
 
-def create_app(
-    config: GatewayConfig | None = None,
-    *,
-    backend: ModelBackend | None = None,
-    transport: httpx.AsyncBaseTransport | None = None,
-) -> FastAPI:
-    """Create an isolated gateway; injected backends remain caller-owned."""
-    config = config or GatewayConfig.from_env()
-    if config.provider not in ("openai", "anthropic"):
-        raise ValueError("Provider must be openai or anthropic")
-    audit = WireTrace(config.audit_dir)
-    store, recorder = SessionStore(), Recorder(config.trace_path)
-    native_bindings: dict[str, dict[str, list[dict]]] = {}
-    checkpoint = SessionCheckpoint(
-        store,
-        native_bindings,
-        config.session_file
-        or (config.trace_path + ".sessions.pkl" if config.trace_path else None),
-        config.snapshot_interval,
-    )
+class _GatewayRuntime:
+    """Request dispatcher binding session state, audit logs, and provider."""
 
-    owned = backend is None
-    if backend is None:
-        options = {
-            "base_url": config.base_url,
-            "api_key": config.api_key,
-            "timeout": config.timeout,
-            "transport": transport,
-            "trace": audit,
-        }
-        if config.provider == "openai":
-            backend = OpenAIBackend(
-                model=config.model,
-                runtime=config.context_settings.runtime,
-                extra=config.provider_extra,
-                **options,
-            )
-        else:
-            if config.max_tokens is None:
-                raise ValueError(
-                    "SELF_CONTEXT_ANTHROPIC_MAX_TOKENS is required"
-                )
-            # The backend's transport contract is distinct from HTTPX's
-            # injection.
+    def __init__(
+        self,
+        *,
+        config: GatewayConfig,
+        backend: ModelBackend,
+        store: SessionStore,
+        recorder: Recorder,
+        audit: WireTrace,
+        checkpoint: SessionCheckpoint,
+        native_bindings: dict[str, dict[str, list[dict]]],
+    ) -> None:
+        """Initialize the app-scoped gateway runtime."""
+        self.config = config
+        self.backend = backend
+        self.store = store
+        self.recorder = recorder
+        self.audit = audit
+        self.checkpoint = checkpoint
+        self.native_bindings = native_bindings
 
-            http = HTTPTransport(
-                version=config.anthropic_version,
-                retries=config.context_settings.runtime.upstream_retries,
-                **options,
-            )
-            backend = AnthropicBackend(
-                model=config.model,
-                max_tokens=config.max_tokens,
-                transport=http,
-                extra=config.provider_extra,
-            )
+    def authorized(self, request: Request, wire: str) -> bool:
+        """Check request authorization for the given wire protocol."""
+        return _is_authorized(request, wire, self.config.gateway_api_key)
 
-    @asynccontextmanager
-    async def lifespan(unused_app):
-        """Own checkpoint scheduling and release gateway-owned transports."""
-        try:
-            await checkpoint.start()
-            yield
-        finally:
-            try:
-                await checkpoint.stop()
-            finally:
-                if owned:
-                    await backend.aclose()
-
-    app = FastAPI(title="Self-Context gateway", lifespan=lifespan)
-    app.add_middleware(CancelOnDisconnect)
-    if audit.directory is not None:
-        app.add_middleware(
-            ASGIArchive,
-            journal=FullJournal(audit.directory / "harness.full.jsonl"),
-        )
-    app.add_middleware(
-        ContextPolicyMiddleware, settings=config.context_settings
-    )
-    app.state.store, app.state.recorder, app.state.provider = (
-        store,
-        recorder,
-        backend,
-    )
-    app.state.config, app.state.audit = config, audit
-    app.state.context_settings = config.context_settings
-    app.state.checkpoint, app.state.native_bindings = (
-        checkpoint,
-        native_bindings,
-    )
-
-    def authorized(request: Request, wire: str) -> bool:
-        """Compare harness credentials without exposing provider credentials."""
-        if not config.gateway_api_key:
-            return True
-        scheme, _, token = request.headers.get("authorization", "").partition(
-            " "
-        )
-        supplied = token if scheme.lower() == "bearer" else ""
-        if wire == "anthropic":
-            supplied = request.headers.get("x-api-key") or supplied
-        return secrets.compare_digest(
-            supplied.encode(), config.gateway_api_key.encode()
-        )
-
-    def prepare(req, request):
+    def prepare(self, req, request: Request):
         """Resolve context mode and attach explicit session hints."""
         req.model, req.mode = pick_mode(
             req.model,
             request.headers.get("x-self-context-mode"),
-            config.default_mode,
+            self.config.default_mode,
         )
         req.session_key_hint = request.headers.get("x-self-context-session")
         req.episode_key = request.headers.get(
@@ -298,12 +274,10 @@ def create_app(
         ) or request.headers.get("x-session-id")
         return req
 
-    async def native_anthropic(body, request):
-        # Keep native thinking, cache directives, and tool error flags on the
-        # Anthropic wire.
+    async def native_anthropic(self, body: dict, request: Request):
         """Relay native Anthropic passthrough while recording its session."""
-        req = prepare(parse_anthropic_request(body), request)
-        session, match = store.resolve(
+        req = self.prepare(parse_anthropic_request(body), request)
+        session, match = self.store.resolve(
             req.messages,
             req.mode,
             req.model,
@@ -313,16 +287,16 @@ def create_app(
             episode=req.episode_key,
         )
         session.n_turns += 1
-        status, payload = await backend.native_raw(body)
+        status, payload = await self.backend.native_raw(body)
         if status < 400:
             codec_for("anthropic").decode_response(payload)
-            store.register(
+            self.store.register(
                 session,
                 req.messages,
                 {"role": "assistant", "content": payload["content"]},
             )
         usage = payload.get("usage", {}) if isinstance(payload, dict) else {}
-        recorder.turn(
+        self.recorder.turn(
             {
                 "ts": time.time(),
                 "wire": "anthropic",
@@ -345,20 +319,16 @@ def create_app(
         return (
             status,
             payload,
-            {
-                "X-Self-Context-Mode": req.mode,
-                "X-Self-Context-Session": session.session_id,
-                "X-Self-Context-Match": match,
-            },
+            _session_headers(req.mode, session.session_id, match),
         )
 
-    async def native_method(body: dict, canonical, request: Request):
-        # Resolve the portable request and bind native state to the resulting
-        # session.
+    async def native_method(self, body: dict, canonical, request: Request):
         """Run context management with native Anthropic payload bindings."""
         sidecar = NativeSidecar(body, canonical)
-        req = prepare(parse_openai_request(sidecar.core_request()), request)
-        session, match = store.resolve(
+        req = self.prepare(
+            parse_openai_request(sidecar.core_request()), request
+        )
+        session, match = self.store.resolve(
             req.messages,
             req.mode,
             req.model,
@@ -367,18 +337,18 @@ def create_app(
             hint=req.session_key_hint,
             episode=req.episode_key,
         )
-        for sid in list(native_bindings):
-            if store.get(sid) is None:
-                native_bindings.pop(sid)
-        remembered = native_bindings.setdefault(session.session_id, {})
+        for sid in list(self.native_bindings):
+            if self.store.get(sid) is None:
+                self.native_bindings.pop(sid)
+        remembered = self.native_bindings.setdefault(session.session_id, {})
         sidecar.remembered = remembered.copy()
-        bound = BoundAnthropicBackend(backend, sidecar)
+        bound = BoundAnthropicBackend(self.backend, sidecar)
         result = await run_turn(
             req,
-            ResolvedStore(store, session, match),
+            ResolvedStore(self.store, session, match),
             bound,
-            recorder,
-            config.budget,
+            self.recorder,
+            self.config.budget,
         )
         sidecar.update_bindings(remembered)
         core = result.raw_openai or build_openai_response(
@@ -387,20 +357,17 @@ def create_app(
             result.reply.prompt_tokens,
             result.reply.completion_tokens,
         )
-        payload = sidecar.harness_response(core)
         return (
             200,
-            payload,
-            {
-                "X-Self-Context-Mode": result.mode,
-                "X-Self-Context-Session": result.session_id,
-                "X-Self-Context-Match": result.session_match,
-            },
+            sidecar.harness_response(core),
+            _session_headers(
+                result.mode, result.session_id, result.session_match
+            ),
         )
 
-    async def handle(request: Request, wire: str):
+    async def handle(self, request: Request, wire: str):
         """Validate, dispatch, and record one harness request."""
-        if not authorized(request, wire):
+        if not self.authorized(request, wire):
             return _error(wire, 401, "Invalid gateway credentials")
         body, payload = None, None
         try:
@@ -408,7 +375,7 @@ def create_app(
                 body = await request.json()
             except (ValueError, UnicodeError):
                 raise ProtocolError("Expected a JSON request object") from None
-            audit.write(
+            self.audit.write(
                 "audit.jsonl", stage="request", wire=wire, harness_request=body
             )
             codec = codec_for(wire)
@@ -416,29 +383,33 @@ def create_app(
             _, mode = pick_mode(
                 canonical.model,
                 request.headers.get("x-self-context-mode"),
-                config.default_mode,
+                self.config.default_mode,
             )
-            if wire == "anthropic" and backend.protocol == "anthropic":
+            if wire == "anthropic" and self.backend.protocol == "anthropic":
                 if mode == "passthrough":
-                    status, payload, headers = await native_anthropic(
+                    status, payload, headers = await self.native_anthropic(
                         body, request
                     )
                 else:
-                    status, payload, headers = await native_method(
+                    status, payload, headers = await self.native_method(
                         body, canonical, request
                     )
             else:
                 core_body = codec_for("openai").encode_request(canonical)
-                req = prepare(parse_openai_request(core_body), request)
-                # Relay native OpenAI passthrough SSE bytes.
+                req = self.prepare(parse_openai_request(core_body), request)
                 if (
                     wire == "openai"
-                    and backend.protocol == "openai"
+                    and self.backend.protocol == "openai"
                     and mode == "passthrough"
                     and canonical.stream
                 ):
                     return await relay_openai(
-                        req, body, backend, store, recorder, audit
+                        req,
+                        body,
+                        self.backend,
+                        self.store,
+                        self.recorder,
+                        self.audit,
                     )
                 if mode == "passthrough":
                     req.raw_body = (
@@ -447,23 +418,25 @@ def create_app(
                         else core_body
                     )
                     status, payload, result = await passthrough_openai(
-                        req, store, backend, recorder
+                        req, self.store, self.backend, self.recorder
                     )
                 else:
-                    # Validate target generation settings before running the
-                    # context pipeline.
-                    if backend.protocol != wire:
+                    if self.backend.protocol != wire:
                         target_request = deepcopy(canonical)
                         if (
-                            backend.protocol == "anthropic"
+                            self.backend.protocol == "anthropic"
                             and target_request.max_tokens is None
                         ):
-                            target_request.max_tokens = backend.max_tokens
-                        codec_for(backend.protocol).encode_request(
+                            target_request.max_tokens = self.backend.max_tokens
+                        codec_for(self.backend.protocol).encode_request(
                             target_request
                         )
                     result = await run_turn(
-                        req, store, backend, recorder, config.budget
+                        req,
+                        self.store,
+                        self.backend,
+                        self.recorder,
+                        self.config.budget,
                     )
                     status = 200
                     payload = result.raw_openai or build_openai_response(
@@ -475,16 +448,14 @@ def create_app(
                 headers = (
                     {}
                     if result is None
-                    else {
-                        "X-Self-Context-Mode": result.mode,
-                        "X-Self-Context-Session": result.session_id,
-                        "X-Self-Context-Match": result.session_match,
-                    }
+                    else _session_headers(
+                        result.mode, result.session_id, result.session_match
+                    )
                 )
                 if (
                     status < 400
                     and result is not None
-                    and (wire != "openai" or backend.protocol != "openai")
+                    and (wire != "openai" or self.backend.protocol != "openai")
                 ):
                     payload = reconcile_stop(
                         restore_usage_details(payload, result.upstream_raws)
@@ -495,7 +466,7 @@ def create_app(
                     )
             if status < 400 and not isinstance(payload, dict):
                 raise ProviderError(502, "Model provider returned invalid JSON")
-            audit.write(
+            self.audit.write(
                 "audit.jsonl",
                 wire=wire,
                 harness_request=body,
@@ -519,7 +490,7 @@ def create_app(
                 )
             return JSONResponse(payload, status_code=status, headers=headers)
         except ProtocolError as exc:
-            audit.write(
+            self.audit.write(
                 "audit.jsonl",
                 wire=wire,
                 harness_request=body,
@@ -529,8 +500,7 @@ def create_app(
             return _error(wire, 400, str(exc))
         except (UpstreamError, httpx.HTTPError, json.JSONDecodeError) as exc:
             status = getattr(exc, "status", 502)
-            # Exclude provider exception bodies from public errors.
-            audit.write(
+            self.audit.write(
                 "audit.jsonl",
                 wire=wire,
                 harness_request=body,
@@ -539,29 +509,99 @@ def create_app(
             )
             return _error(wire, status, "Model provider request failed")
 
+
+def create_app(
+    config: GatewayConfig | None = None,
+    *,
+    backend: ModelBackend | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
+    """Create an isolated gateway; injected backends remain caller-owned."""
+    config = config or GatewayConfig.from_env()
+    if config.provider not in ("openai", "anthropic"):
+        raise ValueError("Provider must be openai or anthropic")
+    audit = WireTrace(config.audit_dir)
+    store, recorder = SessionStore(), Recorder(config.trace_path)
+    native_bindings: dict[str, dict[str, list[dict]]] = {}
+    checkpoint = SessionCheckpoint(
+        store,
+        native_bindings,
+        config.session_file
+        or (config.trace_path + ".sessions.pkl" if config.trace_path else None),
+        config.snapshot_interval,
+    )
+    owned = backend is None
+    resolved_backend = (
+        _build_backend(config, audit, transport) if owned else backend
+    )
+    runtime = _GatewayRuntime(
+        config=config,
+        backend=resolved_backend,
+        store=store,
+        recorder=recorder,
+        audit=audit,
+        checkpoint=checkpoint,
+        native_bindings=native_bindings,
+    )
+
+    @asynccontextmanager
+    async def lifespan(unused_app):
+        """Own checkpoint scheduling and release gateway-owned transports."""
+        try:
+            await checkpoint.start()
+            yield
+        finally:
+            try:
+                await checkpoint.stop()
+            finally:
+                if owned:
+                    await resolved_backend.aclose()
+
+    app = FastAPI(title="Self-Context gateway", lifespan=lifespan)
+    app.add_middleware(CancelOnDisconnect)
+    if audit.directory is not None:
+        app.add_middleware(
+            ASGIArchive,
+            journal=FullJournal(audit.directory / "harness.full.jsonl"),
+        )
+    app.add_middleware(
+        ContextPolicyMiddleware, settings=config.context_settings
+    )
+    app.state.store, app.state.recorder, app.state.provider = (
+        store,
+        recorder,
+        resolved_backend,
+    )
+    app.state.config, app.state.audit = config, audit
+    app.state.context_settings = config.context_settings
+    app.state.checkpoint, app.state.native_bindings = (
+        checkpoint,
+        native_bindings,
+    )
+
     @app.post("/v1/chat/completions")
     async def completions(request: Request):
         """Handle OpenAI requests with this app's context policy."""
-        return await handle(request, "openai")
+        return await runtime.handle(request, "openai")
 
     @app.post("/v1/messages")
     async def messages(request: Request):
         """Handle Anthropic requests with this app's context policy."""
-        return await handle(request, "anthropic")
+        return await runtime.handle(request, "anthropic")
 
     @app.get("/health")
     async def health():
         """Report the configured provider and default mode."""
         return {
             "ok": True,
-            "provider": backend.protocol,
+            "provider": resolved_backend.protocol,
             "default_mode": config.default_mode,
         }
 
     @app.get("/v1/models")
     async def models(request: Request):
         """List the provider model with supported context-mode suffixes."""
-        if not authorized(request, "openai") and not authorized(
+        if not runtime.authorized(request, "openai") and not runtime.authorized(
             request, "anthropic"
         ):
             return _error("openai", 401, "Invalid gateway credentials")
@@ -574,15 +614,15 @@ def create_app(
                     "created": 0,
                     "owned_by": "self-context",
                 }
-                for name in [backend.model]
-                + [f"{backend.model}+{mode}" for mode in MODES]
+                for name in [resolved_backend.model]
+                + [f"{resolved_backend.model}+{mode}" for mode in MODES]
             ],
         }
 
     @app.get("/self-context/stats")
     async def stats(request: Request):
         """Report authorized session, trace, and checkpoint diagnostics."""
-        if not authorized(request, "openai") and not authorized(
+        if not runtime.authorized(request, "openai") and not runtime.authorized(
             request, "anthropic"
         ):
             return _error("openai", 401, "Invalid gateway credentials")
@@ -591,7 +631,7 @@ def create_app(
             sessions=store.summary(),
             budget_chars=config.budget,
             default_mode=config.default_mode,
-            upstream=type(backend).__name__,
+            upstream=type(resolved_backend).__name__,
             session_checkpoint=checkpoint.status(),
         )
 

@@ -98,7 +98,7 @@ def test_memory_entrypoints_share_real_implementation(policy: str) -> None:
     assert bridge.get_tokenizers is native_bridge.get_tokenizers
     assert capture.capture_once is evidence.capture_once
     # The actual gateway's file-loader path must see the same class too.
-    path = ROOT / "baselines" / policy / "controllers.py"
+    path = ROOT / "benchmarks/baselines" / policy / "controllers.py"
     spec = importlib.util.spec_from_file_location("file_loaded_policy", path)
     assert spec is not None and spec.loader is not None
     loaded = importlib.util.module_from_spec(spec)
@@ -113,7 +113,7 @@ def test_bridge_does_not_import_ambient_controllers(
 ) -> None:
     monkeypatch.setitem(sys.modules, "controllers", ModuleType("unrelated"))
     namespace = runpy.run_path(
-        str(ROOT / "baselines" / policy / "native_bridge.py")
+        str(ROOT / "benchmarks/baselines" / policy / "native_bridge.py")
     )
     assert namespace["NativeSession"] is native_bridge.NativeSession
 

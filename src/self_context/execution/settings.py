@@ -34,15 +34,15 @@ def spell_bundle(site: Site) -> Path:
     return Path(
         os.environ.get(
             "SPELL_BUNDLE",
-            site.root / "baselines/spell/bundle/spell-bundle.tar",
+            site.baselines_dir / "spell/bundle/spell-bundle.tar",
         )
     )
 
 
 def native_imports(site: Site) -> None:
     """Make the release's first-party harness package importable."""
-    if str(site.root) not in sys.path:
-        sys.path.insert(0, str(site.root))
+    if str(site.benchmarks_dir) not in sys.path:
+        sys.path.insert(0, str(site.benchmarks_dir))
 
 
 def uses_installed_actor(experiment: Experiment) -> bool:
@@ -161,7 +161,7 @@ def native_method_config(site: Site) -> Path:
     """The original mini-swe recipe is shipped; an override is optional."""
     return Path(
         os.environ.get("NATIVE_METHOD_CONFIG")
-        or site.root / "configs/native/mini_swe.yaml"
+        or site.configs_dir / "native/mini_swe.yaml"
     )
 
 

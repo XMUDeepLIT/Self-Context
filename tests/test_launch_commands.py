@@ -1418,7 +1418,7 @@ def test_bundled_native_recipe_is_default_and_override_is_optional(
     import yaml
 
     monkeypatch.delenv("NATIVE_METHOD_CONFIG", raising=False)
-    bundled = site.root / "configs/native/mini_swe.yaml"
+    bundled = site.root / "benchmarks/configs/native/mini_swe.yaml"
     assert settings.native_method_config(site) == bundled
     experiment = Experiment("qwen38", "tb21", "vanilla", 0)
     plan = launching.plan_launch(experiment, site)
@@ -1958,7 +1958,7 @@ def test_preflight_allows_local_source_and_config_changes_without_manifests(
 
     experiment = Experiment("qwen38", "bcp", "vanilla", 0)
     local = tmp_path / "checkout"
-    config = local / "configs/native/mini_swe.yaml"
+    config = local / "benchmarks/configs/native/mini_swe.yaml"
     config.parent.mkdir(parents=True)
     config.write_text("# local formatting change\nagent: {}\n")
     local_site = replace(site, root=local)
@@ -1969,7 +1969,7 @@ def test_preflight_allows_local_source_and_config_changes_without_manifests(
     plan["python_requirements"] = []
     monkeypatch.setattr(settings, "canonical_ids", lambda *args: ["task-1"])
     preflight.check(plan, experiment, local_site)
-    assert not (local / "configs/provenance").exists()
+    assert not (local / "benchmarks/configs/provenance").exists()
 
 
 @pytest.mark.parametrize("kind", ["concrete", "abstract", "not_class"])

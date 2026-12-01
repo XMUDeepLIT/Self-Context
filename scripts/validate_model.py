@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def models():
     """Load the official model inventory used for local validation."""
-    return json.loads((ROOT / "configs/models.json").read_text())["models"]
+    return json.loads((ROOT / "benchmarks/configs/models.json").read_text())[
+        "models"
+    ]
 
 
 def safe_name(name):

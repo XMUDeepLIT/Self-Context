@@ -39,7 +39,7 @@ def proxy_environment(
     policy = method_profile(experiment.method)
     model = MODELS[experiment.model]
     tokenizer = site.model_dir / f"{model}-FP8"
-    paths = [site.root / "src", site.root]
+    paths = [site.root / "src", site.benchmarks_dir, site.root]
     env.update(policy.subprocess_environment())
     env.update(
         {
@@ -58,7 +58,7 @@ def proxy_environment(
             "SELF_CONTEXT_AUDIT_DIR": str(output / "wire"),
             "SELF_CONTEXT_SESSION_FILE": str(output / "sessions.pkl"),
             "SELF_CONTEXT_MODE": policy.mode,
-            "SLA_BASELINE_DIR": str(site.root / "baselines/sla"),
+            "SLA_BASELINE_DIR": str(site.baselines_dir / "sla"),
             "BCP_ROOT": str(output / "bcp"),
             "BCP_BUILD": str(site.data_dir / "bcp/build"),
             "TEP_DATA_DIR": str(site.data_dir / "bcp"),
@@ -189,7 +189,7 @@ def stage_bcp_layout(site: Site, output: Path) -> None:
     layout = output / "bcp"
     layout.mkdir()
     (layout / "src").symlink_to(
-        site.root / "vendor/bcp/src", target_is_directory=True
+        site.vendor_dir / "bcp/src", target_is_directory=True
     )
     (layout / "data").symlink_to(
         site.data_dir / "bcp", target_is_directory=True

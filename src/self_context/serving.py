@@ -132,7 +132,7 @@ def environment(args, root: Path) -> dict:
             "SELF_CONTEXT_TRACE_FULL": str(output / "trace.full.jsonl.gz"),
             "SELF_CONTEXT_AUDIT_DIR": str(output / "wire"),
             "SELF_CONTEXT_SESSION_FILE": str(output / "sessions.pkl"),
-            "SLA_BASELINE_DIR": str(root / "baselines/sla"),
+            "SLA_BASELINE_DIR": str(root / "benchmarks/baselines/sla"),
         }
     )
     if args.max_output_tokens is not None:

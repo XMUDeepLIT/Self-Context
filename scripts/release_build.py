@@ -15,11 +15,8 @@ from setuptools.command.sdist import sdist
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_TREES = (
     "src",
-    "baselines",
-    "harnesses",
+    "benchmarks",
     "scripts",
-    "configs",
-    "vendor",
     "docs",
     ".github",
 )

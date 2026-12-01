@@ -37,7 +37,7 @@ class BrowseCompAdapter(BenchmarkAdapter):
         for name in ("bm25.py", "common.py"):
             resources.require_file(
                 plan,
-                site.root / "vendor/bcp/src" / name,
+                site.vendor_dir / "bcp/src" / name,
                 "canonical retrieval source",
             )
         resources.require_file(
@@ -137,17 +137,20 @@ class BrowseCompAdapter(BenchmarkAdapter):
         }
         return command
 
+    @staticmethod
+    def _baseline_dir(context: PlanContext) -> Path:
+        """Return the packaged baseline directory for the active method."""
+        return context.site.baselines_dir / settings.method_folder(
+            context.experiment.method
+        )
+
     def acm(self, context: PlanContext, plan: RunPlan) -> list[str]:
         """Build the BCP ACM actor and archive command."""
         experiment = context.experiment
         output = context.output
         port = context.listener.port
         limit = context.limit
-        base = (
-            context.site.root
-            / "baselines"
-            / settings.method_folder(context.experiment.method)
-        )
+        base = self._baseline_dir(context)
         plan["commands"].append({"role": "proxy", "argv": commands.proxy(port)})
         command = [
             sys.executable,
@@ -177,11 +180,7 @@ class BrowseCompAdapter(BenchmarkAdapter):
         experiment = context.experiment
         output = context.output
         limit = context.limit
-        base = (
-            context.site.root
-            / "baselines"
-            / settings.method_folder(context.experiment.method)
-        )
+        base = self._baseline_dir(context)
         command = [
             sys.executable,
             str(base / "run_bcp.py"),
@@ -216,11 +215,7 @@ class BrowseCompAdapter(BenchmarkAdapter):
         output = context.output
         limit = context.limit
         method = context.experiment.method
-        base = (
-            context.site.root
-            / "baselines"
-            / settings.method_folder(context.experiment.method)
-        )
+        base = self._baseline_dir(context)
         command = [
             sys.executable,
             str(base / "run_bcp.py"),
@@ -255,11 +250,7 @@ class BrowseCompAdapter(BenchmarkAdapter):
         site = context.site
         output = context.output
         limit = context.limit
-        base = (
-            context.site.root
-            / "baselines"
-            / settings.method_folder(context.experiment.method)
-        )
+        base = self._baseline_dir(context)
         gate = context.listener.local_api_url
         resources.require_environment(
             plan, "BCP_SEARCH_URL", "canonical corpus service"
@@ -320,7 +311,7 @@ class BrowseCompAdapter(BenchmarkAdapter):
         command = native.harbor_command(plan, experiment, site, output)
         resources.require_file(
             plan,
-            site.root / "harnesses/bcp_clm.py",
+            site.harnesses_dir / "bcp_clm.py",
             "BCP task builder and artifact exporter",
         )
         plan["budgets"] = {

@@ -6,8 +6,9 @@ First-party Self-Context code is licensed under the Apache License, Version 2.0.
 Bundled third-party components retain their respective licenses and notices.
 In particular, the bundled CLM component is licensed under CC BY-NC 4.0;
 the Apache-2.0 license does not supersede its noncommercial terms.
-See the LICENSE and NOTICE files under baselines/, harnesses/licenses/,
-harnesses/NOTICE.md, and vendor/bcp/NOTICE.md for component attribution.
+See the LICENSE and NOTICE files under benchmarks/baselines/,
+benchmarks/harnesses/licenses/, benchmarks/harnesses/NOTICE.md, and
+benchmarks/vendor/bcp/NOTICE.md for component attribution.
 
 .pylintrc is from Google's Python style guide and retains Google's copyright
 and Apache-2.0 notice:

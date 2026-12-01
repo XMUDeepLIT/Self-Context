@@ -5,6 +5,7 @@ import hashlib
 import importlib
 import json
 import logging
+import os
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,7 @@ from harnesses.native.uploads import VerifiedUploads
 class TestAsset:
 
     def test_help_without_optional_dependencies(self):
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "benchmarks")}
         for command in (
             [
                 sys.executable,
@@ -56,7 +58,12 @@ class TestAsset:
             [sys.executable, "-S", "-m", "harnesses.bcp_clm", "--help"],
         ):
             result = subprocess.run(
-                command, cwd=ROOT, capture_output=True, text=True, check=False
+                command,
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             assert result.returncode == 0, result.stderr
             assert "usage:" in result.stdout
@@ -143,7 +150,9 @@ class TestAsset:
         from harnesses.native.sources import import_dependencies
 
         inventory = json.loads(
-            (ROOT / "configs/provenance/native_sources.json").read_text()
+            (
+                ROOT / "benchmarks/configs/provenance/native_sources.json"
+            ).read_text()
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -268,7 +277,9 @@ class TestAsset:
         from harnesses.native.sources import import_dependencies
 
         inventory = json.loads(
-            (ROOT / "configs/provenance/native_sources.json").read_text()
+            (
+                ROOT / "benchmarks/configs/provenance/native_sources.json"
+            ).read_text()
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -453,7 +464,7 @@ class TestQcTransport:
         )
         module_name = "harnesses.qwenclawbench.runner"
         spec = importlib.util.spec_from_file_location(
-            module_name, ROOT / "harnesses/qwenclawbench/runner.py"
+            module_name, ROOT / "benchmarks/harnesses/qwenclawbench/runner.py"
         )
         module = importlib.util.module_from_spec(spec)
         module.NATIVE_SETTINGS = settings
@@ -589,6 +600,7 @@ class TestNativeLauncher:
         result = subprocess.run(
             command,
             cwd=ROOT,
+            env={**os.environ, "PYTHONPATH": str(ROOT / "benchmarks")},
             capture_output=True,
             text=True,
             check=False,
@@ -686,7 +698,7 @@ class TestNativeLauncher:
             (task / "task.toml").write_text(
                 'schema_version="1.1"\n[agent]\n[verifier]\n[environment]\n'
             )
-            source = ROOT / "harnesses/qwenclawbench"
+            source = ROOT / "benchmarks/harnesses/qwenclawbench"
             for name in ("lib_grading.py", "lib_agent.py", "lib_tasks.py"):
                 shutil.copy2(source / "upstream" / name, tests / name)
             for name in ("qc_grade.py", "to_openclaw.py", "mini_edn.py"):
@@ -886,7 +898,9 @@ class TestBcpClm:
         from harnesses.native.sources import import_dependencies
 
         inventory = json.loads(
-            (ROOT / "configs/provenance/native_sources.json").read_text()
+            (
+                ROOT / "benchmarks/configs/provenance/native_sources.json"
+            ).read_text()
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

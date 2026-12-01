@@ -14,7 +14,7 @@ def main(argv=None):
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=root / "vendor/bcp/data",
+        default=root / "benchmarks/vendor/bcp/data",
         help="contains bcp_queries/data and bcp_corpus/data; output is build/",
     )
     parser.add_argument(

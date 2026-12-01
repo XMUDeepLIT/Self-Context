@@ -5,6 +5,6 @@ both checkouts and installed wheels. Keep their relative resource paths intact
 without adding the resource tree to the process-wide module search path.
 """
 
-from self_context.resources import resource_root
+from self_context.resources import benchmarks_root
 
-__path__ = [str(resource_root() / "harnesses")]
+__path__ = [str(benchmarks_root() / "harnesses")]

@@ -37,7 +37,7 @@ def main(argv=None):
         help="BCP host episode model identity",
     )
     args = parser.parse_args(argv)
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
     # Validate CLI inputs before loading selected native dependencies.
     # pylint: disable-next=import-outside-toplevel
     from harnesses.native.assets import validate_connection, validate_profile

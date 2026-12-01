@@ -26,9 +26,9 @@ KEYS = frozenset({"retrieval", "folding_bookkeeping"})
 
 def tokenizers():
     """Read and validate the two supported auxiliary tokenizer roles."""
-    entries = json.loads((ROOT / "configs/tokenizers.json").read_text())[
-        "tokenizers"
-    ]
+    entries = json.loads(
+        (ROOT / "benchmarks/configs/tokenizers.json").read_text()
+    )["tokenizers"]
     if set(entries) != KEYS:
         raise ValueError("Expected exactly the two auxiliary tokenizer roles")
     for entry in entries.values():
@@ -43,7 +43,7 @@ def tokenizers():
 def recorded_upstream(key):
     """Read the selected tokenizer snapshot metadata and its file digests."""
     record = json.loads(
-        (ROOT / "configs/provenance/aux_tokenizers.json").read_text()
+        (ROOT / "benchmarks/configs/provenance/aux_tokenizers.json").read_text()
     )["tokenizers"][key]
     entry = tokenizers()[key]
     if (

@@ -75,7 +75,7 @@ for profile in native clm; do
   if [ "$ONLY" != all ] && [ "$ONLY" != "$profile" ]; then
     continue
   fi
-  project="$ROOT/configs/environments/$profile"
+  project="$ROOT/benchmarks/configs/environments/$profile"
   if [ -n "$WHEELHOUSE" ]; then
     REQUIREMENTS=$(mktemp "${TMPDIR:-/tmp}/self-context-native.XXXXXX")
     UV_PROJECT_ENVIRONMENT="$project/.venv" uv export \

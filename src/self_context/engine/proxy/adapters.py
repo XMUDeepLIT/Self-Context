@@ -214,6 +214,30 @@ def _render_tool_call(name: str, args) -> str:
     return f"{name} {blob}"
 
 
+def _resolve_tool_result(
+    pending: list[Step],
+    steps: list[Step],
+    call_id: str | None,
+    result_text: str,
+) -> None:
+    """Pair a tool result with its pending call or record an unmatched step."""
+    matched = next((s for s in pending if s.tool_call_id == call_id), None)
+    if matched is None:
+        matched = pending[0] if pending else None
+    if matched is not None:
+        matched.observation = result_text
+        pending.remove(matched)
+        steps.append(matched)
+    else:
+        steps.append(
+            Step(
+                action="(unmatched result)",
+                observation=result_text,
+                tool_call_id=call_id,
+            )
+        )
+
+
 def conversation_from(req: ProxyRequest) -> Conversation:
     """Recover (action, observation) steps from a linear message list."""
     goal = ""
@@ -241,23 +265,7 @@ def conversation_from(req: ProxyRequest) -> Conversation:
             if results:
                 # Anthropic returns tool results inside a user turn.
                 for call_id, result_text in results:
-                    matched = next(
-                        (s for s in pending if s.tool_call_id == call_id), None
-                    )
-                    if matched is None:
-                        matched = pending[0] if pending else None
-                    if matched is not None:
-                        matched.observation = result_text
-                        pending.remove(matched)
-                        steps.append(matched)
-                    else:
-                        steps.append(
-                            Step(
-                                action="(unmatched result)",
-                                observation=result_text,
-                                tool_call_id=call_id,
-                            )
-                        )
+                    _resolve_tool_result(pending, steps, call_id, result_text)
                 leftover = _text_of(
                     [
                         b
@@ -283,25 +291,12 @@ def conversation_from(req: ProxyRequest) -> Conversation:
             continue
 
         if role == "tool":  # OpenAI tool result
-            call_id = msg.get("tool_call_id")
-            text = _text_of(msg.get("content"))
-            matched = next(
-                (s for s in pending if s.tool_call_id == call_id), None
+            _resolve_tool_result(
+                pending,
+                steps,
+                msg.get("tool_call_id"),
+                _text_of(msg.get("content")),
             )
-            if matched is None:
-                matched = pending[0] if pending else None
-            if matched is not None:
-                matched.observation = text
-                pending.remove(matched)
-                steps.append(matched)
-            else:
-                steps.append(
-                    Step(
-                        action="(unmatched result)",
-                        observation=text,
-                        tool_call_id=call_id,
-                    )
-                )
             continue
 
         if role == "assistant":

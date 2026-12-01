@@ -105,6 +105,6 @@ uv run --no-sync self-context check-recording /path/to/run \
 
 Missing final histories or verifier artifacts must remain explicit failures or
 coverage limitations. Keep full journals private and reserve space before
-launching. See [implementation provenance](../configs/provenance/whole-turn-fold.md) for
+launching. See [implementation provenance](../benchmarks/configs/provenance/whole-turn-fold.md) for
 reference hashes and precise recording boundaries, and
 [execution environments](execution-environments.md) for backend preparation.

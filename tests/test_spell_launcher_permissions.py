@@ -12,17 +12,17 @@ def test_staged_launcher_is_executable_without_changing_source(
     tmp_path, monkeypatch
 ):
     source = tmp_path / "source"
-    scripts = source / "baselines/spell/bcp"
+    scripts = source / "benchmarks/baselines/spell/bcp"
     scripts.mkdir(parents=True)
     launcher = scripts / "spell-bench-local"
     content = "#!/bin/sh\nprintf ready\n"
     launcher.write_text(content)
     launcher.chmod(0o600)
-    pinned = Path(__file__).resolve().parents[1] / "baselines/spell"
+    pinned = Path(__file__).resolve().parents[1] / "benchmarks/baselines/spell"
     shutil.copyfile(
         pinned / "bcp/bcp-tc.agent.edn", scripts / "bcp-tc.agent.edn"
     )
-    config = source / "baselines/spell/upstream/config"
+    config = source / "benchmarks/baselines/spell/upstream/config"
     shutil.copytree(pinned / "upstream/config", config)
     bundle = tmp_path / "bundle.tar"
     bundle.touch()

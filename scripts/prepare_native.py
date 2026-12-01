@@ -36,7 +36,7 @@ def main(argv=None):
         "--output", type=Path, required=True, help="new staging directory"
     )
     args = parser.parse_args(argv)
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
     # Resolve native adapters only after CLI resource validation.
     # pylint: disable-next=import-outside-toplevel
     from harnesses.native.assets import (

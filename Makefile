@@ -1,8 +1,8 @@
 .PHONY: setup format format-check lint pylint test check build
 
 # Upstream snapshots keep their own formatting; exclusions live in pyproject.toml.
-PYTHON_PATHS = src scripts tests harnesses baselines setup.py quick_start.py \
-	baselines/clm/bcp_skill/search baselines/clm/bcp_skill/get_document baselines/clm/bcp_skill/finish
+PYTHON_PATHS = src scripts tests benchmarks/harnesses benchmarks/baselines setup.py quick_start.py \
+	benchmarks/baselines/clm/bcp_skill/search benchmarks/baselines/clm/bcp_skill/get_document benchmarks/baselines/clm/bcp_skill/finish
 UV = uv run --no-sync
 
 setup:
@@ -19,7 +19,7 @@ lint:
 
 pylint:
 	$(UV) pylint --rcfile=.pylintrc --recursive=y \
-		src scripts baselines harnesses setup.py quick_start.py
+		src scripts benchmarks/baselines benchmarks/harnesses setup.py quick_start.py
 
 test:
 	PYTHONDONTWRITEBYTECODE=1 $(UV) python -B -m pytest -p no:cacheprovider

@@ -6,7 +6,7 @@ import copy
 import importlib.util
 from pathlib import Path
 
-from self_context.resources import resource_root
+from self_context.resources import benchmarks_root
 
 from .adapters import (
     commit_from_upstream_calls,
@@ -24,7 +24,7 @@ def _load_sla():
     """Load the configured SLA adapter module."""
     directory = current_settings().runtime.baseline_directory
     if not directory:
-        directory = str(resource_root() / "baselines" / "sla")
+        directory = str(benchmarks_root() / "baselines" / "sla")
     path = Path(directory) / "sla_adapter.py"
     if not path.is_file():
         raise FileNotFoundError(

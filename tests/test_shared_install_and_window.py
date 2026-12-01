@@ -165,7 +165,7 @@ def test_window_boundaries_and_error_text():
     "module,cwd",
     [
         ("self_context.window_count", ROOT),
-        ("llmrouter.window", ROOT / "baselines/spell/bcp"),
+        ("llmrouter.window", ROOT / "benchmarks/baselines/spell/bcp"),
     ],
 )
 def test_cli_help_from_installed_package(module, cwd):

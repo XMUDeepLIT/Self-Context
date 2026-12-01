@@ -46,7 +46,7 @@ def for_run(
         if experiment.benchmark == "bcp"
         else site.model_base_url
     )
-    folder = site.root / "baselines" / settings.method_folder(experiment.method)
+    folder = site.baselines_dir / settings.method_folder(experiment.method)
     env.update(
         {
             "PYTHONPATH": os.pathsep.join([str(folder), env["PYTHONPATH"]]),

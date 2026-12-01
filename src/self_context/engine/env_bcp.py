@@ -14,7 +14,7 @@ import time
 
 import httpx
 
-from self_context.resources import resource_root
+from self_context.resources import benchmarks_root
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ def _retrieval_source() -> str:
     if source and os.path.isdir(source):
         return source
 
-    source = resource_root() / "vendor" / "bcp" / "src"
+    source = benchmarks_root() / "vendor" / "bcp" / "src"
     if not (source / "bm25.py").is_file():
         raise FileNotFoundError(
             f"BCP retrieval modules are missing from {source}"

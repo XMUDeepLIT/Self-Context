@@ -30,7 +30,7 @@ def folding_driver_definitions(monkeypatch):
     from collections.abc import Mapping
     from dataclasses import dataclass
 
-    path = ROOT / "baselines/folding/run_bcp.py"
+    path = ROOT / "benchmarks/baselines/folding/run_bcp.py"
     tree = ast.parse(path.read_text())
     names = {
         "PodSettings",
@@ -110,7 +110,7 @@ def test_physical_tool_permit_survives_waiter_cancellation(monkeypatch):
     """Cancellation cannot release a permit while its worker is running."""
     module = load_module(
         "folding_physical_pool_test",
-        ROOT / "baselines/folding/physical_tool_lease.py",
+        ROOT / "benchmarks/baselines/folding/physical_tool_lease.py",
         monkeypatch,
     )
     started = threading.Event()
@@ -358,7 +358,7 @@ def test_folding_tokenizers_are_thread_local_exact_clones(monkeypatch):
     """Each worker owns a clone while encode/decode retain exact options."""
     module = load_module(
         "folding_thread_tools_test",
-        ROOT / "baselines/folding/canonical_thread_tools.py",
+        ROOT / "benchmarks/baselines/folding/canonical_thread_tools.py",
         monkeypatch,
     )
 
@@ -445,7 +445,7 @@ def payload_modules(monkeypatch):
     install_module("minisweagent.models.litellm_model", LitellmModel=Actor)
     install_module("minisweagent.models.utils.actions_toolcall", BASH_TOOL={})
     install_module("litellm")
-    directory = ROOT / "baselines/acm/payload"
+    directory = ROOT / "benchmarks/baselines/acm/payload"
     hooked = load_module(
         "harbor_hooked_agent", directory / "harbor_hooked_agent.py", monkeypatch
     )
@@ -734,5 +734,5 @@ def test_clm_executable_routes_to_shared_http_bridge(monkeypatch, operation):
     caller.call = operations.append
     monkeypatch.setitem(sys.modules, "_bcp_call", caller)
     monkeypatch.setattr(sys, "path", list(sys.path))
-    runpy.run_path(str(ROOT / "baselines/clm/bcp_skill" / operation))
+    runpy.run_path(str(ROOT / "benchmarks/baselines/clm/bcp_skill" / operation))
     assert operations == [operation]

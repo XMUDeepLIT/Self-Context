@@ -38,7 +38,7 @@ export TOKENIZERS_PARALLELISM=false
 
 Use `--tokenizer retrieval` or `--tokenizer folding_bookkeeping` to select one.
 The helper downloads the seven files listed for each snapshot in
-`configs/tokenizers.json`, including its license and embedded chat template.
+`benchmarks/configs/tokenizers.json`, including its license and embedded chat template.
 It checks official pinned-revision metadata, sizes, and Git/LFS digests, then
 writes `tokenizer_manifest.json` after completion.
 

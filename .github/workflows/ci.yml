@@ -22,12 +22,12 @@ jobs:
         run: sh scripts/setup.sh --native
       - name: Check both installed native SDK environments
         run: |
-          uv pip check --python configs/environments/native/.venv/bin/python
-          uv pip check --python configs/environments/clm/.venv/bin/python
-          uv run --project configs/environments/native --no-sync harbor --help
-          uv run --project configs/environments/clm --no-sync harbor --help
-          configs/environments/native/.venv/bin/python -c 'from importlib.metadata import version; assert version("harbor") == "0.20.0"'
-          configs/environments/clm/.venv/bin/python -c 'from importlib.metadata import version; assert version("harbor") == "0.16.1"'
+          uv pip check --python benchmarks/configs/environments/native/.venv/bin/python
+          uv pip check --python benchmarks/configs/environments/clm/.venv/bin/python
+          uv run --project benchmarks/configs/environments/native --no-sync harbor --help
+          uv run --project benchmarks/configs/environments/clm --no-sync harbor --help
+          benchmarks/configs/environments/native/.venv/bin/python -c 'from importlib.metadata import version; assert version("harbor") == "0.20.0"'
+          benchmarks/configs/environments/clm/.venv/bin/python -c 'from importlib.metadata import version; assert version("harbor") == "0.16.1"'
       - name: Check formatting, lint and offline tests
         run: make check
       - name: Smoke test offline onboarding

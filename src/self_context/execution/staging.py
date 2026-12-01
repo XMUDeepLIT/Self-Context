@@ -69,9 +69,9 @@ def export_bcp_clm(jobs, tasks, output: Path, model, limit: int = 0) -> Path:
 def stage_spell(site: Site, output: Path) -> None:
     """Prepare the run-local SPELL bundle and job inputs."""
     destination = output / "spell-runtime"
-    shutil.copytree(site.root / "baselines/spell/bcp", destination / "bcp")
+    shutil.copytree(site.baselines_dir / "spell/bcp", destination / "bcp")
     shutil.copytree(
-        site.root / "baselines/spell/upstream/config",
+        site.baselines_dir / "spell/upstream/config",
         destination / "upstream/config",
     )
     (destination / "bcp/spell-bench-local").chmod(0o700)
@@ -121,7 +121,7 @@ def prepare(
         settings.native_imports(site)
 
         stage_payload = runpy.run_path(
-            str(site.root / "baselines/acm/resources.py")
+            str(site.baselines_dir / "acm/resources.py")
         )["stage_payload"]
         env["NATIVE_POLICY_PAYLOAD"] = str(
             stage_payload(output / "acm-payload")

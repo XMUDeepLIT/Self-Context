@@ -165,7 +165,10 @@ def test_bcp_bundled_source_and_dense_configuration(
 
     env = bcp_environment
     monkeypatch.setenv("BCP_ROOT", str(tmp_path / "data-only-runtime"))
-    assert Path(env._retrieval_source()) == resource_root() / "vendor/bcp/src"
+    assert (
+        Path(env._retrieval_source())
+        == resource_root() / "benchmarks/vendor/bcp/src"
+    )
     shards = tmp_path / "dense"
     shards.mkdir()
     monkeypatch.setenv("DENSE_INDEX_ROOT", str(shards))
@@ -229,7 +232,7 @@ def test_proxy_tokenizer_and_sla_resources_are_portable(tmp_path, monkeypatch):
     with use_settings(ContextSettings()):
         adapter = sla_turn._load_sla()
         assert Path(adapter.__file__) == (
-            resource_root() / "baselines/sla/sla_adapter.py"
+            resource_root() / "benchmarks/baselines/sla/sla_adapter.py"
         )
     custom = tmp_path / "custom-sla"
     custom.mkdir()

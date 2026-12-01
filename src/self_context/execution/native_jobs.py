@@ -59,10 +59,10 @@ def build(
             else networking.listener_for(
                 experiment, plan["proxy_port"]
             ).public_api_url,
-            method_config=site.root / "baselines/acm/policy.yaml",
+            method_config=site.baselines_dir / "acm/policy.yaml",
             policy_payload=Path(env["NATIVE_POLICY_PAYLOAD"])
             if Path(env["NATIVE_POLICY_PAYLOAD"]).is_dir()
-            else site.root / "baselines/acm/payload",
+            else site.baselines_dir / "acm/payload",
             spell_bundle=settings.spell_bundle(site),
             shim=Path(os.environ["SELF_CONTEXT_SHIM"])
             if os.environ.get("SELF_CONTEXT_SHIM")
@@ -129,7 +129,7 @@ def build(
                 ),
                 "PYTHONPATH": os.pathsep.join(
                     [
-                        str(site.root),
+                        str(site.benchmarks_dir),
                         str(site.root / "src"),
                         str(
                             (base / assets["harbor"]["path"] / "src").resolve()

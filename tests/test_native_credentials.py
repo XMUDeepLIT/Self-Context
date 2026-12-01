@@ -83,7 +83,7 @@ class TestNativeCredential:
         with patch.dict(sys.modules, modules):
             spec = importlib.util.spec_from_file_location(
                 "credential_wrapper_under_test",
-                ROOT / "harnesses/native/mini_swe_agent.py",
+                ROOT / "benchmarks/harnesses/native/mini_swe_agent.py",
             )
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)

@@ -1,6 +1,6 @@
 # QwenClawBench native execution
 
-QwenClawBench uses dataset **skylenage-ai/QwenClawBench v1.1 (100 tasks)** and source `https://github.com/SKYLENAGE-AI/QwenClawBench.git` at `ca8af7f914f76082b4c27c21481da2495a5d5125`, with the packaged patch in `harnesses/qwenclawbench/patches/local.patch`. Supply a dataset export with a trusted SHA-256 manifest; a Hugging Face revision is not specified.
+QwenClawBench uses dataset **skylenage-ai/QwenClawBench v1.1 (100 tasks)** and source `https://github.com/SKYLENAGE-AI/QwenClawBench.git` at `ca8af7f914f76082b4c27c21481da2495a5d5125`, with the packaged patch in `benchmarks/harnesses/qwenclawbench/patches/local.patch`. Supply a dataset export with a trusted SHA-256 manifest; a Hugging Face revision is not specified.
 
 Choose the actor interface required by the policy:
 
@@ -30,7 +30,7 @@ PYTHONPATH="$RELEASE_ROOT:$RELEASE_ROOT/src${PYTHONPATH:+:$PYTHONPATH}" \
 
 Replace the image placeholder with an actual digest. Alternatively use `--prebuilt-template YOUR_VERIFIED_OPENCLAW_TEMPLATE` instead of `--image`; this retains the task image declaration and writes a sibling template map without building or pulling an image. Conversion writes instructions, workspace assets, schema-1.1 task configs and official grading files under `tests/`, separate from actor workspaces. Create a trusted manifest for the converted tasks before staging.
 
-ACM, SPELL and CLM use `harnesses.native.launch.build_installed_job` with concurrency 100. Set `JUDGE_BASE_URL`, `JUDGE_API_KEY` and `JUDGE_MODEL`; Harbor 0.20 verifier configs store `${JUDGE_*}` references rather than secrets. The verifier converts actor logs to OpenClaw transcript format and calls official automated/judge scoring. Its code is in `harnesses/qwenclawbench/grader/`.
+ACM, SPELL and CLM use `harnesses.native.launch.build_installed_job` with concurrency 100. Set `JUDGE_BASE_URL`, `JUDGE_API_KEY` and `JUDGE_MODEL`; Harbor 0.20 verifier configs store `${JUDGE_*}` references rather than secrets. The verifier converts actor logs to OpenClaw transcript format and calls official automated/judge scoring. Its code is in `benchmarks/harnesses/qwenclawbench/grader/`.
 
 ## Official actor through AgentENV
 

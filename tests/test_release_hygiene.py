@@ -95,7 +95,7 @@ def test_runtime_gitignore_preserves_nested_source_data(tmp_path):
     sources = [
         "src/self_context/data/__init__.py",
         "src/self_context/data/bcp.py",
-        "baselines/spell/upstream/data/pricing.edn",
+        "benchmarks/baselines/spell/upstream/data/pricing.edn",
     ]
     artifacts = ["data/corpus.bin", "models/weights.bin", "outputs/run.json"]
     result = subprocess.run(

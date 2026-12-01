@@ -72,5 +72,7 @@ def test_bcp_resource_links(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     stage_bcp_layout(site, out)
-    assert (out / "bcp/src").readlink() == tmp_path / "vendor/bcp/src"
+    assert (
+        out / "bcp/src"
+    ).readlink() == tmp_path / "benchmarks/vendor/bcp/src"
     assert (out / "bcp/data").readlink() == tmp_path / "data/bcp"

@@ -1,6 +1,6 @@
 # Baselines
 
-Baseline policies support Qwen3.6-27B and Qwen3.8-27B on BrowseComp-Plus (830 tasks), Terminal-Bench 2.1 (89 tasks) and QwenClawBench (100 tasks). `self_context` handles dispatch; the `baselines/` directories contain policy sources and adapters. See [native launch](native-launch.md) for TB/QC jobs and [BCP CLM](bcp-clm.md) for its Docker backend.
+Baseline policies support Qwen3.6-27B and Qwen3.8-27B on BrowseComp-Plus (830 tasks), Terminal-Bench 2.1 (89 tasks) and QwenClawBench (100 tasks). `self_context` handles dispatch; the `benchmarks/baselines/` directories contain policy sources and adapters. See [native launch](native-launch.md) for TB/QC jobs and [BCP CLM](bcp-clm.md) for its Docker backend.
 
 ## Sources and licenses
 
@@ -41,7 +41,7 @@ Use separate environments where Harbor versions differ.
 - **CLM:** Python `>=3.12,<3.14`, `harbor==0.16.1`, `litellm>=1.70,<2`, `tiktoken>=0.7`, `pyyaml>=6.0`. BCP retrieval uses packaged `self_context.engine.env_bcp`.
 - **SPELL:** install Clojure CLI and Java 21, then invoke `build_bundle.sh` to build Maven dependencies, AOT classes and a `jlink` runtime. Keep `upstream/data/pricing.edn` with the runtime resources and use the Maven pins in `upstream/deps.edn`. Supply the TB musl shim separately. JREs, JARs and built bundles are external assets.
 - **ACM:** the sandbox requires mini-swe-agent **2.4.6**, litellm **1.86.2**, openai **2.53.0**, pydantic **2.12.5**, and jinja2. Stage the two payload modules before importing the actor; the offline installer also needs its source/wheel assets.
-- **Context-Folding:** set `SELF_CONTEXT_FOLDAGENT_PATH` to the fetched FoldAgent checkout. Dependencies include `ray`, `tensordict`, `torch`, `transformers`, `numpy`, `omegaconf`, `aiohttp`, `httpx`, `pydantic`, `requests` and `unidiff==1.0.1`; consult upstream `requirements.txt` for ranges and resolve the full environment. Use `baselines/folding/run_bcp.py` for BCP, `baselines/folding/native_bridge_tb.py` for TB, and `baselines/folding/native_bridge_qc.py` for QC. Shared native CLI evidence handling lives in `baselines/context_policies/native_cli_evidence.py`.
+- **Context-Folding:** set `SELF_CONTEXT_FOLDAGENT_PATH` to the fetched FoldAgent checkout. Dependencies include `ray`, `tensordict`, `torch`, `transformers`, `numpy`, `omegaconf`, `aiohttp`, `httpx`, `pydantic`, `requests` and `unidiff==1.0.1`; consult upstream `requirements.txt` for ranges and resolve the full environment. Use `benchmarks/baselines/folding/run_bcp.py` for BCP, `benchmarks/baselines/folding/native_bridge_tb.py` for TB, and `benchmarks/baselines/folding/native_bridge_qc.py` for QC. Shared native CLI evidence handling lives in `benchmarks/baselines/context_policies/native_cli_evidence.py`.
 - **Self-Compacting / MEM1:** each directory includes its controller/bridge and shared policy dependencies. Runtime needs `httpx`, `transformers` and the selected tokenizer. Keep `official/selfcompact/evaluation/browsecomp.py` and `official/mem1_public/Mem1/inference/data_pipelines.py` in both roots: `run_bcp.py` reads them at runtime. The OpenClaw adapters require the build and patch checks described in [QwenClawBench](qwenclawbench.md).
 
 ### Environment inputs
@@ -88,7 +88,7 @@ launch_environment["NATIVE_POLICY_PAYLOAD"] = str(payload)
 
 `NATIVE_POLICY_PAYLOAD` is read at import time by `harnesses.native.policy_agent`. The payload contains `harbor_acm.py` and `harbor_hooked_agent.py`; installation uploads them to `/tmp/mswea-config` and `/opt/harbor-acm-payload`, installs a `.pth` and checks imports. The actor also needs `NATIVE_MINISWE_SOURCE` and `HARBOR_AGENT_OFFLINE_BUNDLE`; job construction sets these from the profile.
 
-`baselines.acm.resources.PAYLOAD_IMPORTS` lists required imports and `AGENT_PINS` lists pinned versions. Use `baselines/acm/policy.yaml`: `step_limit: 100`, `cost_limit: 0`, `agent_class: harbor_acm.AcmAgent`, `model_class: harbor_acm.AcmModel`, summary output 4096, actor temperature 0.6, top-p 0.95, output 32768 and `drop_params: true`.
+`baselines.acm.resources.PAYLOAD_IMPORTS` lists required imports and `AGENT_PINS` lists pinned versions. Use `benchmarks/baselines/acm/policy.yaml`: `step_limit: 100`, `cost_limit: 0`, `agent_class: harbor_acm.AcmAgent`, `model_class: harbor_acm.AcmModel`, summary output 4096, actor temperature 0.6, top-p 0.95, output 32768 and `drop_params: true`.
 
 ### CLM installation and retrieval skills
 
@@ -135,7 +135,7 @@ for method in selfcompact mem1; do
   PYTHONDONTWRITEBYTECODE=1 \
   PYTHONPATH="$PWD/src:$PWD/vendor/bcp/src:$PWD/baselines/$method" \
   BCP_ROOT="$PWD/vendor/bcp" \
-  python3.12 "baselines/$method/run_bcp.py" --help
+  python3.12 "benchmarks/baselines/$method/run_bcp.py" --help
 done
 ```
 

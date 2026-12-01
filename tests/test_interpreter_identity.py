@@ -7,7 +7,11 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    "source", ["harnesses/native/launch.py", "harnesses/bcp_clm.py"]
+    "source",
+    [
+        "benchmarks/harnesses/native/launch.py",
+        "benchmarks/harnesses/bcp_clm.py",
+    ],
 )
 def test_native_command_preserves_venv_interpreter_path(tmp_path, source):
     interpreter = tmp_path / "venv/bin/python"

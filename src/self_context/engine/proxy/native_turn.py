@@ -1,4 +1,4 @@
-"""Native turn: extracted engine implementation."""
+"""Native turn pipeline for self-managed graph and whole-turn history edits."""
 
 from __future__ import annotations
 
@@ -57,6 +57,154 @@ from .turn_helpers import (
 from .turn_record import _finish
 
 
+def _has_progress_op(ops: list[dict]) -> bool:
+    """Return whether any operation adds or upserts a node."""
+    return any((op.get("op") or "").lower() in ("add", "upsert") for op in ops)
+
+
+def _build_self_info(session, req, turn_no: int) -> dict | None:
+    """Assemble live context-budget telemetry for self-managed context turns."""
+    if not current_settings().self_managed_context:
+        return None
+    return {
+        "window": _model_window(),
+        "ctx_tokens": session.last_prompt_tokens,
+        "last_chars": session.last_request_chars,
+        # Given only when the previous request shed turns.
+        "floor_per_char": (
+            getattr(session, "full_per_char", 0.0)
+            if session.last_n_shed
+            else 0.0
+        ),
+        "reserve": (req.max_tokens + OPS_TOKEN_ALLOWANCE)
+        if req.max_tokens
+        else 0,
+        "since_graph_change": (
+            turn_no - session.last_graph_change_turn if turn_no > 1 else None
+        ),
+        "repeat_of": session.repeat_of,
+        "long_nodes": session.long_nodes,
+        "out_budget": current_settings().runtime.output_token_budget,
+        "out_used": session.out_tokens,
+    }
+
+
+def _shared_prefix_stats(session, messages: list[dict]) -> tuple[int, int]:
+    """Measure character prefix reuse across consecutive upstream requests."""
+    serial = json.dumps(messages[:-1], ensure_ascii=False)
+    prev = session.prev_upstream
+    lcp = 0
+    for left, right in zip(prev, serial):
+        if left != right:
+            break
+        lcp += 1
+    session.prev_upstream = serial
+    return lcp, len(serial)
+
+
+async def _chat_turn(
+    upstream, messages: list[dict], req, upstream_max: int | None
+):
+    """Dispatch one generation turn with the request's sampling and tools."""
+    return await upstream.chat(
+        messages,
+        model=None,
+        max_tokens=upstream_max,
+        temperature=req.temperature,
+        stop=req.stop or None,
+        extra=_gen_extra(req),
+        tools=req.oai_tools or None,
+        tool_choice=req.tool_choice,
+    )
+
+
+def _build_followup_messages(
+    messages: list[dict],
+    text: str,
+    tool_calls: list[dict] | None,
+    user_note: str,
+    tool_placeholder: str,
+) -> list[dict]:
+    """Append an assistant turn ( answering any tool calls) plus a user note."""
+    if tool_calls:
+        return (
+            messages
+            + [
+                {
+                    "role": "assistant",
+                    "content": text or None,
+                    "tool_calls": tool_calls,
+                }
+            ]
+            + [
+                {
+                    "role": "tool",
+                    "tool_call_id": call.get("id"),
+                    "content": tool_placeholder,
+                }
+                for call in tool_calls
+            ]
+            + [{"role": "user", "content": user_note}]
+        )
+    return messages + [
+        {"role": "assistant", "content": text},
+        {"role": "user", "content": user_note},
+    ]
+
+
+def _apply_incremental_ops(
+    session,
+    candidates: list[dict],
+    extra_ops: list[dict],
+    seen: set,
+    errors: list,
+    ops: list[dict],
+    *,
+    turn_no: int,
+    update_change_turn: bool = False,
+    update_progress_turn: bool = False,
+) -> list[dict]:
+    """Deduplicate, fold-filter, and apply follow-up operations in order."""
+    fresh = _fresh_ops(seen, candidates)
+    merged = no_delete(_take_folds(session, _split_reviews(fresh)[0])) + list(
+        extra_ops
+    )
+    if not merged:
+        return ops
+    errors += session.graph.apply(merged, session.n_turns)
+    seen.update(_op_sig(op) for op in merged)
+    session.last_errors = errors
+    if update_change_turn:
+        session.last_graph_change_turn = turn_no
+    if update_progress_turn and _has_progress_op(merged):
+        session.last_progress_turn = turn_no
+    return ops + merged
+
+
+def _record_original_reply(
+    session,
+    *,
+    text: str,
+    clean: str,
+    graph_only: str,
+    tool_calls: list[dict] | None,
+    capped: bool,
+) -> None:
+    """Store the model's <graph>-bearing reply for lossless history replay."""
+    if text == clean and graph_only == text:
+        return
+    if graph_only != text:
+        original = graph_only.rstrip() + "\n\n" + clean
+    elif capped:
+        block = graph_block_text(text)
+        original = (block + "\n\n" + clean) if block else None
+    else:
+        original = text
+    key = originals_key(clean, tool_calls)
+    if original is not None and key and len(original) <= ORIGINAL_MAX_CHARS:
+        session.originals[key] = original
+
+
 async def _native_turn(
     req,
     store,
@@ -86,31 +234,6 @@ async def _native_turn(
     if event_ckpt:
         session.last_checkpoint_turn = turn_no
 
-    self_info = None
-    if current_settings().self_managed_context:
-        self_info = {
-            "window": _model_window(),
-            "ctx_tokens": session.last_prompt_tokens,
-            "last_chars": session.last_request_chars,
-            # given only when the previous request shed turns
-            "floor_per_char": (
-                getattr(session, "full_per_char", 0.0)
-                if session.last_n_shed
-                else 0.0
-            ),
-            "reserve": (req.max_tokens + OPS_TOKEN_ALLOWANCE)
-            if req.max_tokens
-            else 0,
-            "since_graph_change": (
-                turn_no - session.last_graph_change_turn
-                if turn_no > 1
-                else None
-            ),
-            "repeat_of": session.repeat_of,
-            "long_nodes": session.long_nodes,
-            "out_budget": current_settings().runtime.output_token_budget,
-            "out_used": session.out_tokens,
-        }
     messages, n_shed = build_native(
         base,
         session.graph,
@@ -120,7 +243,7 @@ async def _native_turn(
         session.folded,
         session.fold_notes,
         event_ckpt,
-        self_info,
+        _build_self_info(session, req, turn_no),
     )
     session.n_window_sheds += int(
         bool(
@@ -129,54 +252,31 @@ async def _native_turn(
         )
     )
     session.last_n_shed = n_shed
-    # Measure the shared prefix of consecutive upstream requests.
-    serial = json.dumps(
-        messages[:-1], ensure_ascii=False
-    )  # all but the graph tail
-    prev = session.prev_upstream
-    lcp = 0
-    for a, b in zip(prev, serial):
-        if a != b:
-            break
-        lcp += 1
-    session.prev_upstream = serial
-    prefix_reuse = (lcp, len(serial))
+    prefix_reuse = _shared_prefix_stats(session, messages)
     upstream_max = (
         (req.max_tokens + OPS_TOKEN_ALLOWANCE) if req.max_tokens else None
     )
-    reply = await upstream.chat(
-        messages,
-        model=None,
-        max_tokens=upstream_max,
-        temperature=req.temperature,
-        stop=req.stop or None,
-        extra=_gen_extra(req),
-        tools=req.oai_tools or None,
-        tool_choice=req.tool_choice,
-    )
+
+    reply = await _chat_turn(upstream, messages, req, upstream_max)
     text = reply.text or ""
-    ops = parse_graph_ops(text)  # every <graph> block, in order
+    ops = parse_graph_ops(text)
     if not ops and "<graph" in (reply.reasoning or ""):
-        ops = parse_operations(
-            reply.reasoning
-        )  # a thinking model may put it there
-
-        ops = [o for o in ops if _op_sig(o) not in _example_sigs()]
-    # Apply each distinct operation at most once per turn, including retries.
-    seen = {_op_sig(o) for o in ops}
-    ops = _take_folds(session, _split_reviews(ops)[0])
-
-    ops = no_delete(ops)  # nodes are never deleted, only marked dead
+        ops = [
+            op
+            for op in parse_operations(reply.reasoning)
+            if _op_sig(op) not in _example_sigs()
+        ]
+    seen = {_op_sig(op) for op in ops}
+    ops = no_delete(_take_folds(session, _split_reviews(ops)[0]))
     if current_settings().concise_nodes:
         session.long_nodes = long_nodes(ops)
-    if any((o.get("op") or "").lower() in ("add", "upsert") for o in ops):
+    if _has_progress_op(ops):
         session.last_progress_turn = turn_no
     if ops:
         session.last_graph_change_turn = turn_no
+
     session.last_prompt_tokens = int(getattr(reply, "prompt_tokens", 0) or 0)
-    session.last_request_chars = _native_size(
-        messages
-    )  # same request, for tokens-per-char
+    session.last_request_chars = _native_size(messages)
     if (
         current_settings().self_managed_context
         and not n_shed
@@ -191,25 +291,24 @@ async def _native_turn(
     session.n_ops_applied += len(ops)
     session.n_op_errors += len(errors)
 
-    graph_calls = _take_graph_calls(reply, _declared(req))
+    declared_tools = _declared(req)
+    graph_calls = _take_graph_calls(reply, declared_tools)
     if graph_calls:
         session.n_graph_tool_calls = getattr(
             session, "n_graph_tool_calls", 0
         ) + len(graph_calls)
-        more = _fresh_ops(
-            seen, [o for c in graph_calls for o in parse_operations(c)]
+        ops = _apply_incremental_ops(
+            session,
+            [op for call in graph_calls for op in parse_operations(call)],
+            [],
+            seen,
+            errors,
+            ops,
+            turn_no=turn_no,
+            update_change_turn=True,
+            update_progress_turn=True,
         )
-        more = no_delete(_take_folds(session, _split_reviews(more)[0]))
-        if more:
-            errors += session.graph.apply(more, session.n_turns)
-            seen.update(_op_sig(o) for o in more)
-            session.last_errors = errors
-            ops = ops + more
-            session.last_graph_change_turn = turn_no
-            if any(
-                (o.get("op") or "").lower() in ("add", "upsert") for o in more
-            ):
-                session.last_progress_turn = turn_no
+
     clean = strip_graph_block(text)
     graph_only = text
     if (
@@ -217,8 +316,6 @@ async def _native_turn(
         and not reply.tool_calls
         and reply.finish_reason != "length"
     ):
-        # Request an action after a graph-only reply; its operations are already
-        # applied.
         session.n_continuations += 1
         cont = messages + [
             {"role": "assistant", "content": text},
@@ -228,107 +325,65 @@ async def _native_turn(
                 "instructed, with no <graph> block.",
             },
         ]
-        reply = await upstream.chat(
-            cont,
-            model=None,
-            max_tokens=upstream_max,
-            temperature=req.temperature,
-            stop=req.stop or None,
-            extra=_gen_extra(req),
-            tools=req.oai_tools or None,
-            tool_choice=req.tool_choice,
+        reply = await _chat_turn(upstream, cont, req, upstream_max)
+        extra_ops = _graph_call_ops(session, reply, declared_tools, seen)
+        ops = _apply_incremental_ops(
+            session,
+            parse_graph_ops(reply.text or ""),
+            extra_ops,
+            seen,
+            errors,
+            ops,
+            turn_no=turn_no,
         )
-        more = _fresh_ops(seen, parse_graph_ops(reply.text or ""))
-        more = no_delete(_take_folds(session, _split_reviews(more)[0]))
-        more = more + _graph_call_ops(
-            session, reply, _declared(req), seen
-        )  # its graph tool calls too
-        if more:
-            errors += session.graph.apply(more, session.n_turns)
-            seen.update(_op_sig(o) for o in more)
-            session.last_errors = errors
-            ops = ops + more
         text = reply.text or ""
         clean = strip_graph_block(text)
-    # Ask once for a replacement when the repeat guard rejects an action.
-    k, adjacent = find_repeat(base, action_signature(clean, reply.tool_calls))
-    # Ignore nonadjacent repeats unless SELF_CONTEXT_REPEAT_EARLIER is enabled.
-    if k and not adjacent and not current_settings().repeat_earlier_actions:
-        k = 0  # SELF_CONTEXT_REPEAT_EARLIER enables nonadjacent repeat checks
-    session.repeat_last = bool(k)
-    session.repeat_of = 0
 
+    repeat_turn, adjacent = find_repeat(
+        base, action_signature(clean, reply.tool_calls)
+    )
     if (
-        k
+        repeat_turn
+        and not adjacent
+        and not current_settings().repeat_earlier_actions
+    ):
+        repeat_turn = 0
+    session.repeat_last = bool(repeat_turn)
+    session.repeat_of = 0
+    if (
+        repeat_turn
         and current_settings().self_managed_context
         and not current_settings().block_self_context_repeats
     ):
-        # Report the repeat next turn instead of blocking it.
-        session.repeat_of = k
-        k = 0
-    if k:
+        session.repeat_of = repeat_turn
+        repeat_turn = 0
+    if repeat_turn:
         session.n_repeats_blocked += 1
-        note = (REPEAT_NOTE if adjacent else REPEAT_NOTE_EARLIER).format(k=k)
-        retry = messages + [
-            {
-                "role": "assistant",
-                "content": text,
-                **(
-                    {"tool_calls": reply.tool_calls} if reply.tool_calls else {}
-                ),
-            },
-            {"role": "user", "content": note},
-        ]
-        if (
-            reply.tool_calls
-        ):  # an assistant tool call must be answered before a user turn
-            retry = (
-                messages
-                + [
-                    {
-                        "role": "assistant",
-                        "content": text or None,
-                        "tool_calls": reply.tool_calls,
-                    }
-                ]
-                + [
-                    {
-                        "role": "tool",
-                        "tool_call_id": c.get("id"),
-                        "content": "(not run: identical to an earlier call)",
-                    }
-                    for c in reply.tool_calls
-                ]
-                + [{"role": "user", "content": note}]
-            )
-        again = await upstream.chat(
-            retry,
-            model=None,
-            max_tokens=upstream_max,
-            temperature=req.temperature,
-            stop=req.stop or None,
-            extra=_gen_extra(req),
-            tools=req.oai_tools or None,
-            tool_choice=req.tool_choice,
+        note = (REPEAT_NOTE if adjacent else REPEAT_NOTE_EARLIER).format(
+            k=repeat_turn
         )
-        g_more = _graph_call_ops(
-            session, again, _declared(req), seen
-        )  # never hand a graph call on
+        retry = _build_followup_messages(
+            messages,
+            text,
+            reply.tool_calls,
+            note,
+            "(not run: identical to an earlier call)",
+        )
+        again = await _chat_turn(upstream, retry, req, upstream_max)
+        g_more = _graph_call_ops(session, again, declared_tools, seen)
         a_text = again.text or ""
         a_clean = strip_graph_block(a_text)
         if a_clean.strip() or again.tool_calls:
-            more = _fresh_ops(seen, parse_graph_ops(a_text))
-            more = (
-                no_delete(_take_folds(session, _split_reviews(more)[0]))
-                + g_more
+            ops = _apply_incremental_ops(
+                session,
+                parse_graph_ops(a_text),
+                g_more,
+                seen,
+                errors,
+                ops,
+                turn_no=turn_no,
             )
-            if more:
-                errors += session.graph.apply(more, session.n_turns)
-                seen.update(_op_sig(o) for o in more)
-                session.last_errors = errors
-                ops = ops + more
             reply, text, clean, graph_only = again, a_text, a_clean, a_text
-    # Request one pre-submit check per episode; accept the second reply.
 
     if (
         current_settings().verify_terminal_actions
@@ -337,67 +392,28 @@ async def _native_turn(
     ):
         session.verified = True
         session.n_verify += 1
-        retry = messages + [
-            {
-                "role": "assistant",
-                "content": text,
-                **(
-                    {"tool_calls": reply.tool_calls} if reply.tool_calls else {}
-                ),
-            },
-            {"role": "user", "content": VERIFY_NOTE},
-        ]
-        if reply.tool_calls:
-            retry = (
-                messages
-                + [
-                    {
-                        "role": "assistant",
-                        "content": text or None,
-                        "tool_calls": reply.tool_calls,
-                    }
-                ]
-                + [
-                    {
-                        "role": "tool",
-                        "tool_call_id": c.get("id"),
-                        "content": "(not run yet: pre-submit check)",
-                    }
-                    for c in reply.tool_calls
-                ]
-                + [{"role": "user", "content": VERIFY_NOTE}]
-            )
-        again = await upstream.chat(
-            retry,
-            model=None,
-            max_tokens=upstream_max,
-            temperature=req.temperature,
-            stop=req.stop or None,
-            extra=_gen_extra(req),
-            tools=req.oai_tools or None,
-            tool_choice=req.tool_choice,
+        retry = _build_followup_messages(
+            messages,
+            text,
+            reply.tool_calls,
+            VERIFY_NOTE,
+            "(not run yet: pre-submit check)",
         )
-        g_more = _graph_call_ops(
-            session, again, _declared(req), seen
-        )  # never hand a graph call on
+        again = await _chat_turn(upstream, retry, req, upstream_max)
+        g_more = _graph_call_ops(session, again, declared_tools, seen)
         a_text = again.text or ""
         a_clean = strip_graph_block(a_text)
         if a_clean.strip() or again.tool_calls:
-            more = _fresh_ops(seen, parse_graph_ops(a_text))
-            more = (
-                no_delete(_take_folds(session, _split_reviews(more)[0]))
-                + g_more
+            ops = _apply_incremental_ops(
+                session,
+                parse_graph_ops(a_text),
+                g_more,
+                seen,
+                errors,
+                ops,
+                turn_no=turn_no,
+                update_progress_turn=True,
             )
-            if more:
-                errors += session.graph.apply(more, session.n_turns)
-                seen.update(_op_sig(o) for o in more)
-                session.last_errors = errors
-                ops = ops + more
-                if any(
-                    (o.get("op") or "").lower() in ("add", "upsert")
-                    for o in more
-                ):
-                    session.last_progress_turn = turn_no
             reply, text, clean, graph_only = again, a_text, a_clean, a_text
 
     delivery = []
@@ -415,9 +431,6 @@ async def _native_turn(
             and not reply.tool_calls
             and _CALL_MARKUP.search(text or "")
         ):
-            # tool-call markup that sat inside a stripped <graph> block is
-            # judged on the raw reply, so it is re-asked like any other
-            # malformed call
             prob = "malformed"
         if (
             not prob
@@ -428,87 +441,67 @@ async def _native_turn(
             and len(clean.strip())
             < current_settings().delivery.no_action_max_chars
         ):
-            # Request an action or complete answer after a short graph-only
-            # continuation.
             prob = "no_action"
         if not prob:
             break
         delivery.append(prob)
-        again = await upstream.chat(
+        again = await _chat_turn(
+            upstream,
             messages
             + [
                 {"role": "user", "content": delivery_note(prob, req.max_tokens)}
             ],
-            model=None,
-            max_tokens=upstream_max,
-            temperature=req.temperature,
-            stop=req.stop or None,
-            extra=_gen_extra(req),
-            tools=req.oai_tools or None,
-            tool_choice=req.tool_choice,
+            req,
+            upstream_max,
         )
-        g_more = _graph_call_ops(session, again, _declared(req), seen)
+        g_more = _graph_call_ops(session, again, declared_tools, seen)
         a_text = again.text or ""
-        more = (
-            no_delete(
-                _take_folds(
-                    session,
-                    _split_reviews(_fresh_ops(seen, parse_graph_ops(a_text)))[
-                        0
-                    ],
-                )
-            )
-            + g_more
+        ops = _apply_incremental_ops(
+            session,
+            parse_graph_ops(a_text),
+            g_more,
+            seen,
+            errors,
+            ops,
+            turn_no=turn_no,
+            update_change_turn=True,
         )
-        if more:
-            errors += session.graph.apply(more, session.n_turns)
-            seen.update(_op_sig(o) for o in more)
-            session.last_errors = errors
-            ops = ops + more
-            session.last_graph_change_turn = turn_no
         reply, text, clean, graph_only = (
             again,
             a_text,
             strip_graph_block(a_text),
             a_text,
         )
+
     session.n_delivery_retries = getattr(
         session, "n_delivery_retries", 0
     ) + len(delivery)
     capped_text, capped_calls, capped = cap_delivery(
         clean, reply.tool_calls, req.max_tokens
     )
-    if capped:  # the harness's max_tokens, on what it receives only
+    if capped:
         delivery.append("capped")
         clean = capped_text
         reply.tool_calls = capped_calls
         if isinstance(reply.raw, dict) and reply.raw.get("choices"):
-            ch = reply.raw["choices"][0]
-            m0 = ch.setdefault("message", {})
+            choice = reply.raw["choices"][0]
+            msg_obj = choice.setdefault("message", {})
             if capped_calls:
-                m0["tool_calls"] = capped_calls
+                msg_obj["tool_calls"] = capped_calls
             else:
-                m0.pop("tool_calls", None)
-            ch["finish_reason"] = "length"
-    if text != clean or graph_only != text:
-        if graph_only != text:
-            original = graph_only.rstrip() + "\n\n" + clean
-        elif capped:
-            # the model's history must hold what the harness received (the
-            # capped text), with the graph block it wrote -- not the uncut reply
-            g = graph_block_text(text)
-            original = (g + "\n\n" + clean) if g else None
-        else:
-            original = text
-        # never keyed by "" (a reply with no text is keyed by its tool calls;
-        # with neither, nothing is stored), and a runaway reply is not put back
-        # in history
-        key = originals_key(clean, reply.tool_calls)
-        if original is not None and key and len(original) <= ORIGINAL_MAX_CHARS:
-            session.originals[key] = original
+                msg_obj.pop("tool_calls", None)
+            choice["finish_reason"] = "length"
 
-    commit = commit_from_upstream_calls(reply)
-    commit = Commit(text=clean, calls=commit.calls)
+    _record_original_reply(
+        session,
+        text=text,
+        clean=clean,
+        graph_only=graph_only,
+        tool_calls=reply.tool_calls,
+        capped=capped,
+    )
+
+    commit = Commit(text=clean, calls=commit_from_upstream_calls(reply).calls)
     raw = copy.deepcopy(reply.raw) if isinstance(reply.raw, dict) else None
     if raw and raw.get("choices"):
         raw["choices"][0].setdefault("message", {})["content"] = (

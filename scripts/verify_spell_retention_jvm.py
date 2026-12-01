@@ -46,7 +46,7 @@ class DiagnosticConfig:
     output: Path
     hook: Path = (
         Path(__file__).resolve().parents[1]
-        / "harnesses/native/spell_io/retention.clj"
+        / "benchmarks/harnesses/native/spell_io/retention.clj"
     )
     work_timeout: float = 30
     shutdown_timeout: float = 10

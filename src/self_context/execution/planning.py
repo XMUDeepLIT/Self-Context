@@ -142,7 +142,7 @@ def plan_launch(
         )
     if experiment.method == "sla":
         resources.require_file(
-            plan, site.root / "baselines/sla/sla_adapter.py", "SLA adapter"
+            plan, site.baselines_dir / "sla/sla_adapter.py", "SLA adapter"
         )
     dispatch.for_benchmark(experiment.benchmark).plan(context, plan)
     if experiment.benchmark == "qwenclaw":
@@ -156,8 +156,8 @@ def plan_launch(
             0, {"role": "judge", "argv": judge_transport.command(env, output)}
         )
     if experiment.method in {"self-compacting", "mem1"}:
-        directory = (
-            site.root / "baselines" / settings.method_folder(experiment.method)
+        directory = site.baselines_dir / settings.method_folder(
+            experiment.method
         )
         for name in (
             "agent.py",
@@ -212,7 +212,7 @@ def plan_launch(
             "payload/harbor_hooked_agent.py",
         ):
             resources.require_file(
-                plan, site.root / "baselines/acm" / name, "ACM native payload"
+                plan, site.baselines_dir / "acm" / name, "ACM native payload"
             )
     if experiment.method == "clm":
         resources.require_environment(

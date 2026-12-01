@@ -59,10 +59,13 @@ def actors(monkeypatch):
         return module
 
     original = load(
-        "_spell_original_sync_test", "baselines/spell/spell_tb_agent.py"
+        "_spell_original_sync_test",
+        "benchmarks/baselines/spell/spell_tb_agent.py",
     )
     monkeypatch.setitem(sys.modules, "baselines.spell.spell_tb_agent", original)
-    owned = load("_spell_owned_sync_test", "harnesses/native/spell_agent.py")
+    owned = load(
+        "_spell_owned_sync_test", "benchmarks/harnesses/native/spell_agent.py"
+    )
     assert owned.OriginalSpellTBAgent is original.SpellTBAgent
     return original.SpellTBAgent, owned.SpellTBAgent, NonZeroAgentExitCodeError
 
@@ -294,4 +297,6 @@ def test_response_bridge_is_in_release_asset_catalog():
     )
     catalog = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(catalog)
-    assert "harnesses/native/spell_response.py" in set(catalog.asset_files())
+    assert "benchmarks/harnesses/native/spell_response.py" in set(
+        catalog.asset_files()
+    )

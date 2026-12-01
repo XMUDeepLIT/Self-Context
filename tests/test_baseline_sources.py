@@ -25,12 +25,12 @@ SPEC = importlib.util.spec_from_file_location(
 VENDOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VENDOR)
 MANIFEST = json.loads(
-    (ROOT / "configs/provenance/baseline_sources.json").read_text()
+    (ROOT / "benchmarks/configs/provenance/baseline_sources.json").read_text()
 )
 
 
 def _vendor_fixture(tmp_path, monkeypatch):
-    baseline = tmp_path / "baselines/example"
+    baseline = tmp_path / "benchmarks/baselines/example"
     baseline.mkdir(parents=True)
     data = b"pass\n"
     (baseline / "adapter.py").write_bytes(data)
@@ -39,19 +39,22 @@ def _vendor_fixture(tmp_path, monkeypatch):
     manifest = {
         "files": [
             {
-                "path": "baselines/example/adapter.py",
+                "path": "benchmarks/baselines/example/adapter.py",
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "bytes": len(data),
             }
         ],
-        "support_files": ["baselines/example/README.md"],
+        "support_files": ["benchmarks/baselines/example/README.md"],
         "support_hashes": {
-            "baselines/example/README.md": hashlib.sha256(support).hexdigest()
+            "benchmarks/baselines/example/README.md": hashlib.sha256(
+                support
+            ).hexdigest()
         },
     }
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
     monkeypatch.setattr(VENDOR, "ROOT", tmp_path)
+    monkeypatch.setattr(VENDOR, "BASELINES", tmp_path / "benchmarks/baselines")
     monkeypatch.setattr(VENDOR, "MANIFEST", path)
     return manifest, path
 
@@ -74,7 +77,9 @@ def test_vendor_rejects_duplicate_inventory_entries(tmp_path, monkeypatch):
 
 def test_vendor_rejects_orphan_support_hash(tmp_path, monkeypatch):
     manifest, path = _vendor_fixture(tmp_path, monkeypatch)
-    manifest["support_hashes"]["baselines/example/removed.py"] = "0" * 64
+    manifest["support_hashes"]["benchmarks/baselines/example/removed.py"] = (
+        "0" * 64
+    )
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="Support-file hash inventory"):
         VENDOR.verify()
@@ -82,7 +87,9 @@ def test_vendor_rejects_orphan_support_hash(tmp_path, monkeypatch):
 
 def test_vendor_rejects_unlisted_baseline_file(tmp_path, monkeypatch):
     _vendor_fixture(tmp_path, monkeypatch)
-    (tmp_path / "baselines/example/unlisted.py").write_bytes(b"pass\n")
+    (tmp_path / "benchmarks/baselines/example/unlisted.py").write_bytes(
+        b"pass\n"
+    )
     with pytest.raises(ValueError, match="Unexpected/missing baseline files"):
         VENDOR.verify()
 
@@ -97,7 +104,7 @@ class TestBaselineSources:
         return runpy.run_path(str(path), run_name="baseline_unit_support")
 
     def test_acm_independent_payload_staging(self):
-        support = self._load_support("baselines/acm/resources.py")
+        support = self._load_support("benchmarks/baselines/acm/resources.py")
         with tempfile.TemporaryDirectory() as directory:
             staged = support["stage_payload"](Path(directory) / "payload")
             assert {p.name for p in staged.iterdir()} == set(
@@ -105,15 +112,15 @@ class TestBaselineSources:
             )
             for name in support["PAYLOAD_FILES"]:
                 assert (staged / name).read_bytes() == (
-                    ROOT / "baselines/acm/payload" / name
+                    ROOT / "benchmarks/baselines/acm/payload" / name
                 ).read_bytes()
             (staged / "harbor_hooked_agent.py").unlink()
             with pytest.raises(FileNotFoundError):
                 support["validate_payload"](staged)
-        assert (ROOT / "baselines/acm/policy.yaml").is_file()
+        assert (ROOT / "benchmarks/baselines/acm/policy.yaml").is_file()
 
     def test_clm_endpoint_binding_preserves_operation_body(self):
-        support = self._load_support("baselines/clm/skills.py")
+        support = self._load_support("benchmarks/baselines/clm/skills.py")
         with tempfile.TemporaryDirectory() as directory:
             endpoint = 'https://retrieval.example:8490/a"b'
             staged = support["stage_skill"](Path(directory) / "skill", endpoint)
@@ -133,7 +140,7 @@ class TestBaselineSources:
             assert urlopen.call_args.kwargs["timeout"] == 300
             for name in ("search", "get_document", "finish", "SKILL.md"):
                 assert (staged / name).read_bytes() == (
-                    ROOT / "baselines/clm/bcp_skill" / name
+                    ROOT / "benchmarks/baselines/clm/bcp_skill" / name
                 ).read_bytes()
             with pytest.raises(FileExistsError):
                 support["stage_skill"](staged, endpoint)
@@ -147,7 +154,7 @@ class TestBaselineSources:
                 support["validate_search_url"](endpoint)
 
     def test_spell_resource_preflight_without_importing_harbor(self):
-        support = self._load_support("baselines/spell/resources.py")
+        support = self._load_support("benchmarks/baselines/spell/resources.py")
         with pytest.raises(ValueError, match="shim"):
             support["validate_resources"]({}, "/nonexistent/bundle.tar")
         with tempfile.TemporaryDirectory() as directory:
@@ -187,7 +194,7 @@ class TestBaselineSources:
     def test_source_allowlist_and_small_files(self):
         for row in MANIFEST["files"]:
             path = Path(row["path"])
-            assert path.is_relative_to("baselines")
+            assert path.is_relative_to("benchmarks/baselines")
             assert ".." not in path.parts
             assert not set(path.parts) & {
                 "logs",
@@ -205,12 +212,12 @@ class TestBaselineSources:
                 ".jsonl",
             }
             if path.suffix == ".yaml":
-                assert path.as_posix() == "baselines/acm/policy.yaml"
+                assert path.as_posix() == "benchmarks/baselines/acm/policy.yaml"
             assert row["bytes"] < 200000
             assert not (ROOT / path).is_symlink()
             VENDOR.scan((ROOT / path).read_bytes(), str(path))
         data = [r["path"] for r in MANIFEST["files"] if "/data/" in r["path"]]
-        assert data == ["baselines/spell/upstream/data/pricing.edn"]
+        assert data == ["benchmarks/baselines/spell/upstream/data/pricing.edn"]
 
     def test_credentials_are_rejected_without_echoing_them(self):
         fake = "sk-" + "x" * 32
@@ -246,7 +253,7 @@ class TestBaselineSources:
         for baseline in ("selfcompact", "mem1"):
             spec = importlib.util.spec_from_file_location(
                 "memory_policy_test",
-                ROOT / "baselines" / baseline / "controllers.py",
+                ROOT / "benchmarks/baselines" / baseline / "controllers.py",
             )
             policy = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(policy)
@@ -287,13 +294,13 @@ class TestBaselineSources:
         for baseline in ("selfcompact", "mem1"):
             spec = importlib.util.spec_from_file_location(
                 "memory_policy_test",
-                ROOT / "baselines" / baseline / "controllers.py",
+                ROOT / "benchmarks/baselines" / baseline / "controllers.py",
             )
             policy = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(policy)
             with patch.dict(sys.modules, controllers=policy):
                 bridge = self._load_support(
-                    f"baselines/{baseline}/native_bridge.py"
+                    f"benchmarks/baselines/{baseline}/native_bridge.py"
                 )
             session = bridge["NativeSession"].__new__(bridge["NativeSession"])
             session.bench = "qwenclaw"
@@ -322,7 +329,7 @@ class TestBaselineSources:
             namespace = {}
             path = (
                 ROOT
-                / f"baselines/selfcompact/adapters/openclaw_compaction_{model}.py"
+                / f"benchmarks/baselines/selfcompact/adapters/openclaw_compaction_{model}.py"
             )
             namespace = runpy.run_path(str(path))
             assert (
@@ -338,7 +345,10 @@ class TestBaselineSources:
 
     def test_checked_cli_patch_helper(self):
         namespace = {}
-        path = ROOT / "baselines/selfcompact/adapters/apply_cli_patch.py"
+        path = (
+            ROOT
+            / "benchmarks/baselines/selfcompact/adapters/apply_cli_patch.py"
+        )
         namespace = runpy.run_path(str(path))
         apply = namespace["patch_text"]
         source = "before OLD after"
@@ -350,7 +360,7 @@ class TestBaselineSources:
             apply("OLD OLD", "OLD", "NEW")
 
     def test_mem1_sources_and_local_fetch(self):
-        path = ROOT / "baselines/mem1/source_manifest.json"
+        path = ROOT / "benchmarks/baselines/mem1/source_manifest.json"
         source = json.loads(path.read_text())
         assert len(source["files"]) == 4
         assert all(r["exit_code"] == 0 for r in source["files"])
@@ -446,7 +456,9 @@ class TestBaselineSources:
             if mismatch == "upstream":
                 assert len(commands) == 2
             else:
-                patch_path = str(ROOT / "baselines/clm/patches/local.patch")
+                patch_path = str(
+                    ROOT / "benchmarks/baselines/clm/patches/local.patch"
+                )
                 assert commands[2:] == [
                     [
                         "git",
@@ -499,14 +511,15 @@ class TestBaselineSources:
                     ValueError, match="separate external-source directory"
                 ):
                     VENDOR.fetch(
-                        name, ROOT / "baselines" / Path(temporary).name
+                        name,
+                        ROOT / "benchmarks/baselines" / Path(temporary).name,
                     )
             run.assert_not_called()
 
     def test_memory_runtime_files_and_source_hashes(self):
         reference = MANIFEST["mem1_sources"]
         for baseline in ("selfcompact", "mem1"):
-            base = ROOT / "baselines" / baseline
+            base = ROOT / "benchmarks/baselines" / baseline
             for relative in MANIFEST["runtime_files"][baseline]:
                 assert (base / relative).is_file(), relative
             for row in reference["files"]:
@@ -527,14 +540,17 @@ class TestBaselineSources:
 
     def test_real_memory_runner_import_and_help(self):
         for baseline in ("selfcompact", "mem1"):
-            folder = ROOT / "baselines" / baseline
+            folder = ROOT / "benchmarks/baselines" / baseline
             env = dict(
                 os.environ,
                 PYTHONDONTWRITEBYTECODE="1",
-                BCP_ROOT=str(ROOT / "vendor/bcp"),
+                BCP_ROOT=str(ROOT / "benchmarks/vendor/bcp"),
             )
             env["PYTHONPATH"] = os.pathsep.join(
-                map(str, (ROOT / "src", ROOT / "vendor/bcp/src", folder))
+                map(
+                    str,
+                    (ROOT / "src", ROOT / "benchmarks/vendor/bcp/src", folder),
+                )
             )
             help_result = subprocess.run(
                 [sys.executable, "-B", str(folder / "run_bcp.py"), "--help"],

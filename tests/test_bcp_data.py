@@ -49,7 +49,7 @@ class TestData:
             assert result.returncode == 2
 
     def test_no_author_paths_in_vendor(self):
-        for path in (ROOT / "vendor/bcp/src").glob("*.py"):
+        for path in (ROOT / "benchmarks/vendor/bcp/src").glob("*.py"):
             tree = ast.parse(path.read_text())
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(

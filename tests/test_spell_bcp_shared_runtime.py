@@ -14,7 +14,7 @@ import pytest
 
 from self_context.resources import resource_root
 
-BCP = resource_root() / "baselines/spell/bcp"
+BCP = resource_root() / "benchmarks/baselines/spell/bcp"
 PROMPT = (
     "Answer the question below by researching a fixed document "
     "corpus. The corpus is reachable only through the `bcp` "

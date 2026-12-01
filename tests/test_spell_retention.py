@@ -147,7 +147,9 @@ def test_cleanup_is_bounded_and_force_kills_exact_handle(tmp_path):
 
 def test_bootstrap_only_adds_io_startup_hook():
     source = Path(__file__).resolve().parents[1]
-    launcher = (source / "harnesses/native/spell_io/launch.sh").read_text()
+    launcher = (
+        source / "benchmarks/harnesses/native/spell_io/launch.sh"
+    ).read_text()
     assert (
         'clojure.main -i /opt/self-context-spell-io/retention.clj -m spell.benchmark-api "$@"'
         in launcher
@@ -159,7 +161,7 @@ def test_bootstrap_only_adds_io_startup_hook():
     assert "classes:$R/src:$R/resources:$R/config/spl-lib:$R/lib/*" in launcher
     assert (
         '"spell": "harnesses.native.spell_agent:SpellTBAgent"'
-        in (source / "harnesses/native/launch.py").read_text()
+        in (source / "benchmarks/harnesses/native/launch.py").read_text()
     )
 
 

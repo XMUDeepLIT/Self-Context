@@ -11,7 +11,8 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "configs/provenance/baseline_sources.json"
+BASELINES = ROOT / "benchmarks/baselines"
+MANIFEST = ROOT / "benchmarks/configs/provenance/baseline_sources.json"
 SECRET = re.compile(
     r"\b(?:sk-(?!no-key-required\b)[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}|"
     r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|"
@@ -59,10 +60,10 @@ def verify() -> None:
     )
     actual = {
         p.relative_to(ROOT).as_posix()
-        for p in (ROOT / "baselines").rglob("*")
+        for p in BASELINES.rglob("*")
         if p.is_file() and "__pycache__" not in p.relative_to(ROOT).parts
     }
-    if actual != {p for p in expected if p.startswith("baselines/")}:
+    if actual != {p for p in expected if p.startswith("benchmarks/baselines/")}:
         raise ValueError(
             f"Unexpected/missing baseline files: {actual ^ expected}"
         )
@@ -82,17 +83,17 @@ def fetch(name: str, destination: Path) -> None:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     if destination.exists():
         raise ValueError("Fetch destination must not exist")
-    if destination.resolve().is_relative_to(ROOT / "baselines"):
+    if destination.resolve().is_relative_to(BASELINES):
         raise ValueError("Fetch into a separate external-source directory")
     spec = manifest["baselines"][name]
     if name == "mem1":
         destination.mkdir(parents=True)
         source_manifest = json.loads(
-            (ROOT / "baselines/mem1/source_manifest.json").read_text()
+            (BASELINES / "mem1/source_manifest.json").read_text()
         )
         for row in source_manifest["files"]:
             data = (
-                ROOT / "baselines/mem1/official/mem1_public" / row["path"]
+                BASELINES / "mem1/official/mem1_public" / row["path"]
             ).read_bytes()
             if digest(data) != row["sha256"]:
                 raise ValueError(
@@ -102,10 +103,10 @@ def fetch(name: str, destination: Path) -> None:
             path = destination / row["path"]
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        license_source = ROOT / "baselines/mem1/official/mem1_public/LICENSE"
+        license_source = BASELINES / "mem1/official/mem1_public/LICENSE"
         (destination / "LICENSE").write_bytes(license_source.read_bytes())
         (destination / "source_manifest.json").write_bytes(
-            (ROOT / "baselines/mem1/source_manifest.json").read_bytes()
+            (BASELINES / "mem1/source_manifest.json").read_bytes()
         )
     else:
         subprocess.run(
@@ -137,7 +138,7 @@ def fetch(name: str, destination: Path) -> None:
                     raise ValueError(
                         f"Pinned CLM upstream source mismatch: {relative}"
                     )
-            patch = ROOT / "baselines/clm/patches/local.patch"
+            patch = BASELINES / "clm/patches/local.patch"
             subprocess.run(
                 ["git", "-C", str(destination), "apply", "--check", str(patch)],
                 check=True,

@@ -30,8 +30,8 @@ installer rather than moving the old virtual environments. Update
 
 | Project | Interpreter relative to release root | Installed actor SDKs |
 | --- | --- | --- |
-| `configs/environments/native` | `configs/environments/native/.venv/bin/python` | `harbor[e2b]==0.20.0`, `e2b==2.64.0`, `mini-swe-agent==2.4.6` |
-| `configs/environments/clm` | `configs/environments/clm/.venv/bin/python` | `harbor[e2b]==0.16.1`, `e2b==2.64.0` |
+| `benchmarks/configs/environments/native` | `benchmarks/configs/environments/native/.venv/bin/python` | `harbor[e2b]==0.20.0`, `e2b==2.64.0`, `mini-swe-agent==2.4.6` |
+| `benchmarks/configs/environments/clm` | `benchmarks/configs/environments/clm/.venv/bin/python` | `harbor[e2b]==0.16.1`, `e2b==2.64.0` |
 
 ## Offline installation
 
@@ -63,7 +63,7 @@ range and the main project's Python minimum. Each profile has its own
 `pyproject.toml` and complete `uv.lock`, using the public PyPI index and hashed
 artifacts. Harbor versions are never combined in one environment. Each profile
 also pins LiteLLM, OpenAI, PyYAML and tiktoken. The CLM SDK profile installs
-locked dependencies, not the CLM actor package. `baselines/clm/pyproject.toml`
+locked dependencies, not the CLM actor package. `benchmarks/baselines/clm/pyproject.toml`
 describes that separate package and its entry point. Its optional Hugging Face
 tokenizer extra is not required for the default tiktoken path.
 
@@ -123,7 +123,7 @@ From the release root, check each environment's dependency consistency:
 
 ```sh
 for profile in native clm; do
-  uv pip check --python "configs/environments/$profile/.venv/bin/python"
+  uv pip check --python "benchmarks/configs/environments/$profile/.venv/bin/python"
 done
 ```
 
@@ -161,7 +161,7 @@ Inspect the installed SDK versions without invoking any remote service:
 
 ```sh
 for profile in native clm; do
-  "configs/environments/$profile/.venv/bin/python" -c \
+  "benchmarks/configs/environments/$profile/.venv/bin/python" -c \
     'from importlib.metadata import version; print({p: version(p) for p in ("harbor", "e2b", "litellm", "openai")})'
 done
 ```
@@ -171,7 +171,7 @@ intentionally change dependencies, edit only the selected profile's
 `pyproject.toml`, regenerate that profile's lock, and reinstall:
 
 ```sh
-uv lock --project configs/environments/native --python 3.12
+uv lock --project benchmarks/configs/environments/native --python 3.12
 scripts/setup_native.sh --only native
 ```
 

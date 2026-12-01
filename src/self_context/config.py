@@ -22,6 +22,31 @@ class Site:
     judge_base_url: str = ""
     judge_model: str = "Qwen3.8-27B"
 
+    @property
+    def benchmarks_dir(self) -> Path:
+        """Return the root directory for harnesses, baselines, and configs."""
+        return self.root / "benchmarks"
+
+    @property
+    def baselines_dir(self) -> Path:
+        """Return the bundled comparison baselines directory."""
+        return self.benchmarks_dir / "baselines"
+
+    @property
+    def configs_dir(self) -> Path:
+        """Return the bundled benchmark configurations directory."""
+        return self.benchmarks_dir / "configs"
+
+    @property
+    def harnesses_dir(self) -> Path:
+        """Return the bundled native benchmark harnesses directory."""
+        return self.benchmarks_dir / "harnesses"
+
+    @property
+    def vendor_dir(self) -> Path:
+        """Return the vendored benchmark helper directory."""
+        return self.benchmarks_dir / "vendor"
+
     @classmethod
     def from_environment(
         cls,

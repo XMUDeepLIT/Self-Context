@@ -58,19 +58,19 @@ def require_connection(context: PlanContext, plan: RunPlan) -> None:
         )
         resources.require_file(
             plan,
-            context.site.root / "harnesses/native/docker.py",
+            context.site.harnesses_dir / "native/docker.py",
             "native Docker isolation adapter",
         )
         resources.require_file(
             plan,
-            context.site.root / "harnesses/native/docker_isolation.py",
+            context.site.harnesses_dir / "native/docker_isolation.py",
             "CPU-only Docker runtime inspection",
         )
         if experiment.benchmark == "qwenclaw":
             resources.require_file(
                 plan,
-                context.site.root
-                / "harnesses/qwenclawbench/docker_transport.py",
+                context.site.harnesses_dir
+                / "qwenclawbench/docker_transport.py",
                 "native QC Docker transport",
             )
             resources.require_environment(
@@ -104,7 +104,7 @@ def installed_command(context: PlanContext, plan: RunPlan) -> list[str]:
     command = harbor_command(plan, experiment, site, output)
     resources.require_file(
         plan,
-        site.root / "harnesses/native/launch.py",
+        site.harnesses_dir / "native/launch.py",
         "installed native actor job builder",
     )
     if method not in settings.INSTALLED_METHODS:
@@ -141,9 +141,7 @@ def add_services(context: PlanContext, plan: RunPlan) -> None:
                 if method == "context-folding"
                 else "native_bridge.py"
             )
-            source = (
-                site.root / "baselines" / settings.method_folder(method) / name
-            )
+            source = site.baselines_dir / settings.method_folder(method) / name
             resources.require_file(plan, source, "native context policy")
             plan["commands"].append(
                 {

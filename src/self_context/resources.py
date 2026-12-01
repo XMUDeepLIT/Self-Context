@@ -40,6 +40,15 @@ def resource_root(
     return resolved
 
 
+def benchmarks_root(
+    root: Path | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> Path:
+    """Return the bundled benchmarks directory under the release root."""
+    return resource_root(root, environ=environ) / "benchmarks"
+
+
 def packaged_root() -> Path:
     """Return the wheel's source-shaped resource location."""
     module = Path(__file__).resolve()

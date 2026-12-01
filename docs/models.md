@@ -5,7 +5,7 @@
 | `qwen36` | `Qwen/Qwen3.6-27B-FP8` | `e89b16ebf1988b3d6befa7de50abc2d76f26eb09` | `Qwen3.6-27B` |
 | `qwen38` | `Qwen/Qwen3.8-27B-FP8` | `017b9c7af6b5689d5dd426a76e0bc077eb5ca20a` | `Qwen3.8-27B` |
 
-`configs/models.json` defines these checkpoints. Keep the `-FP8` directory suffix;
+`benchmarks/configs/models.json` defines these checkpoints. Keep the `-FP8` directory suffix;
 BF16 compute dtype does not convert the stored FP8 weights.
 
 ## Download
