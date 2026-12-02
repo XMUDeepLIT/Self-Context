@@ -1,5 +1,7 @@
 # Codec API
 
+**English** | [简体中文](API_zh.md)
+
 ```python
 from self_context.protocols import codec_for, ProtocolError
 

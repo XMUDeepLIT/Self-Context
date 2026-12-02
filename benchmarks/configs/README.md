@@ -1,5 +1,7 @@
 # Configuration Directory
 
+**English** | [简体中文](README_zh.md)
+
 Static configuration manifests, environment locks, and provenance records shipped with Self-Context:
 
 - [`models.json`](models.json): Backbone model identifiers, default context windows, and sampling parameters.

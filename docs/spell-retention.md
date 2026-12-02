@@ -1,5 +1,7 @@
 # SPELL recording and cancellation
 
+**English** | [简体中文](zh/spell-retention.md)
+
 The TB/QwenClaw selector uses `harnesses.native.spell_agent:SpellTBAgent`, which
 extends `baselines.spell.spell_tb_agent:SpellTBAgent` with remote I/O recording,
 response synchronization, and cancellation cleanup. BCP uses a separate entrypoint.

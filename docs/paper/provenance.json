@@ -26,7 +26,7 @@
     },
     "main_results.png": {
       "source_path": "table/1_main_results.tex",
-      "source_sha256": "36cbb4b3596e76f3a1f64cf49cf5ff758bf8768ebce6a41d6f2352c19020b83e",
+      "source_sha256": "6629fab5c558a797c0861b2d1c0f0d90d118da4d32bef68d61cc1a29c99b9706",
       "compiled_pdf_sha256": "2037210c4ca5ce93a7a266f3ad7bccc95e36055e32c249c7fb445ca00546d44c",
       "page": 6,
       "crop_points": [
@@ -39,7 +39,7 @@
     },
     "ablations.png": {
       "source_path": "table/2_ablation_study.tex",
-      "source_sha256": "1628ef2413732c43bf828c1334faed9afcf86545b5a632862ae8ceb763825640",
+      "source_sha256": "29c15441dc744ec1f5dfa76694a47177870984a4d96fbb5121b33a44bee2690f",
       "compiled_pdf_sha256": "2037210c4ca5ce93a7a266f3ad7bccc95e36055e32c249c7fb445ca00546d44c",
       "page": 7,
       "crop_points": [

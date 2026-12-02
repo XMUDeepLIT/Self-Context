@@ -1,5 +1,7 @@
 # Contributing
 
+**English** | [简体中文](CONTRIBUTING_zh.md)
+
 ## Environment
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:

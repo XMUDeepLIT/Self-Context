@@ -1,5 +1,7 @@
 # Native installed-agent launch
 
+**English** | [简体中文](zh/native-launch.md)
+
 ACM, SPELL and CLM run as Harbor-installed agents on Terminal-Bench (89 tasks) and QwenClawBench (100 tasks). Supply a model endpoint, task profile and AgentENV connection settings. Each job uses `n_attempts=1`; create separate configs for independent runs. Global resource admission is managed by the AgentENV service.
 
 ## 1. Import dependencies

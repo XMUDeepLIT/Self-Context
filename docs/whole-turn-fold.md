@@ -1,5 +1,7 @@
 # History management
 
+**English** | [简体中文](zh/whole-turn-fold.md)
+
 Self-Context maintains the native history $H_t$, the critical history $F_t$ and
 an editable working graph $G_t$. The native history records interaction turns
 $(h_t,a_t,o_t)$: assistant content, tool calls and tool results. The model proposes

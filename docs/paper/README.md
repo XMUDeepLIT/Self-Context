@@ -1,5 +1,7 @@
 # Paper figures and result snapshots
 
+**English** | [简体中文](../zh/paper/README.md)
+
 These files reproduce the Self-Context manuscript at commit
 `087f541f5357ea3e14307b498537be0e2a18f2ee`.
 

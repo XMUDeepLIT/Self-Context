@@ -1,5 +1,7 @@
 # Trajectories
 
+**English** | [简体中文](zh/trajectories.md)
+
 ## Core configuration
 
 Prefer a named `ContextProfile` selected by `self-context-gateway --method` or

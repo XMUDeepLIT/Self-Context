@@ -1,5 +1,7 @@
 # QwenClawBench native execution
 
+**English** | [简体中文](zh/qwenclawbench.md)
+
 QwenClawBench uses dataset **skylenage-ai/QwenClawBench v1.1 (100 tasks)** and source `https://github.com/SKYLENAGE-AI/QwenClawBench.git` at `ca8af7f914f76082b4c27c21481da2495a5d5125`, with the packaged patch in `benchmarks/harnesses/qwenclawbench/patches/local.patch`. Supply a dataset export with a trusted SHA-256 manifest; a Hugging Face revision is not specified.
 
 Choose the actor interface required by the policy:

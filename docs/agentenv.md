@@ -1,5 +1,7 @@
 # AgentENV setup
 
+**English** | [简体中文](zh/agentenv.md)
+
 Terminal-Bench 2.1 and QwenClawBench v1.1 default to prebuilt AgentENV sandboxes
 through the E2B SDK. See [execution environments](execution-environments.md) for
 AgentENV, DinD, and host-Docker options. Use Python 3.12 and separate virtual

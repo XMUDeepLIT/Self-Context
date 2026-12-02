@@ -1,5 +1,7 @@
 # Model checkpoints and serving
 
+**English** | [简体中文](zh/models.md)
+
 | CLI key | Hugging Face repository | Pinned revision | Service name |
 | --- | --- | --- | --- |
 | `qwen36` | `Qwen/Qwen3.6-27B-FP8` | `e89b16ebf1988b3d6befa7de50abc2d76f26eb09` | `Qwen3.6-27B` |

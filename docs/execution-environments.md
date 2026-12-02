@@ -1,5 +1,7 @@
 # Execution environments
 
+**English** | [简体中文](zh/execution-environments.md)
+
 Self-Context manages the model-facing critical history $F_t$ and editable
 working graph $G_t$, while the native harness executes task tools in a separate
 sandbox environment. Selecting an environment backend does not alter history

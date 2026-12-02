@@ -1,5 +1,7 @@
 # Running experiments
 
+**English** | [简体中文](zh/running.md)
+
 Use Python 3.12. Models are `qwen36` (Qwen3.6-27B) and `qwen38` (Qwen3.8-27B).
 Benchmarks are `bcp` (830 tasks), `tb21` (89), and `qwenclaw` (100).
 

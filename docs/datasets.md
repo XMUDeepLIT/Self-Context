@@ -1,5 +1,7 @@
 # Datasets and auxiliary tokenizers
 
+**English** | [简体中文](zh/datasets.md)
+
 Prepare each benchmark using its guide:
 [BrowseComp-Plus](browsecomp-plus.md), [Terminal-Bench 2.1](terminal-bench.md),
 and [QwenClawBench](qwenclawbench.md). Actor checkpoints are covered in

@@ -1,5 +1,7 @@
 # Shared implementation ownership
 
+**English** | [简体中文](zh/code-structure.md)
+
 Implement behavior once at the layer that owns it. Method folders and public
 compatibility modules may select defaults or export names; they do not maintain
 another controller, parser, retry loop, installer, or token-counting cache.

@@ -1,5 +1,7 @@
 # Baselines
 
+**English** | [简体中文](zh/baselines.md)
+
 Baseline policies support **Qwen3.6-27B** and **Qwen3.8-27B** on **BrowseComp-Plus** (830 search tasks), **Terminal-Bench 2.1** (89 code tasks), and **QwenClawBench v1.1** (100 working tasks). `self_context` handles dispatch; `benchmarks/baselines/` contains policy sources and adapters. See [native launch](native-launch.md) for Terminal-Bench / QwenClawBench jobs and [BCP CLM](bcp-clm.md) for its Docker backend.
 
 ## Sources and licenses

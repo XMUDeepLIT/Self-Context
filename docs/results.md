@@ -1,5 +1,7 @@
 # Results and aggregation
 
+**English** | [简体中文](zh/results.md)
+
 For the manuscript's benchmark scores, full tables and gains over Vanilla
 Harness, see [paper-reported results](paper-results.md). This guide explains
 how to aggregate fresh runs and interpret their completion and accounting.

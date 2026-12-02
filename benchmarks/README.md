@@ -1,5 +1,7 @@
 # Benchmarks & Baselines
 
+**English** | [简体中文](README_zh.md)
+
 This directory groups all benchmark evaluation adapters, comparison baselines, configuration manifests, and vendored task helpers:
 
 - [`harnesses/`](harnesses/): Native benchmark adapters and sandbox transports for **BrowseComp-Plus** (search), **Terminal-Bench 2.1** (code), and **QwenClawBench v1.1** (working) (`native/`, `qwenclawbench/`, `bcp_clm.py`).
@@ -24,7 +26,7 @@ Every third-party benchmark adapter, task grader, and baseline implementation un
 | **Spell** | [lukejoconnor/spell](https://github.com/lukejoconnor/spell) | `29cc920158124747022a6e5bc607c59ffd1e89ff` | MIT | [`baselines/spell/upstream/LICENSE`](baselines/spell/upstream/LICENSE) |
 | **ACM** | [lixiaochuan2020/agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) | `f06f90e728af8580a4515812425c1620144145a2` | MIT | [`baselines/acm/LICENSE`](baselines/acm/LICENSE) |
 | **Context-Folding** | [sunnweiwei/FoldAgent](https://github.com/sunnweiwei/FoldAgent) | `58a2d6964ecebe99940529eace50a0558901b8a5` | Apache-2.0 | [`baselines/folding/upstream/LICENSE`](baselines/folding/upstream/LICENSE) |
-| **Self-Compact** | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT | [`baselines/selfcompact/LICENSE`](baselines/selfcompact/LICENSE) |
-| **Mem1** | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` | MIT | [`baselines/mem1/LICENSE`](baselines/mem1/LICENSE) |
+| **Self-Compact** | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT | [`baselines/selfcompact/official/selfcompact/LICENSE`](baselines/selfcompact/official/selfcompact/LICENSE) |
+| **Mem1** | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` | MIT | [`baselines/mem1/official/mem1_public/LICENSE`](baselines/mem1/official/mem1_public/LICENSE) |
 
 Run `python scripts/vendor_baselines.py --verify` from the repository root to verify SHA-256 integrity across all vendored baseline snapshots against [`configs/provenance/baseline_sources.json`](configs/provenance/baseline_sources.json).

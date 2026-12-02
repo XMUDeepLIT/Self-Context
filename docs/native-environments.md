@@ -1,5 +1,7 @@
 # Native actor environments
 
+**English** | [简体中文](zh/native-environments.md)
+
 Native actors use two independent uv projects. Install them from the extracted
 release or checkout, alongside the main Self-Context environment:
 

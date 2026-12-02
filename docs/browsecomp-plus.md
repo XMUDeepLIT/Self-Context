@@ -1,5 +1,7 @@
 # BrowseComp-Plus data and retrieval
 
+**English** | [简体中文](zh/browsecomp-plus.md)
+
 Prepare the 830-query test set and its 100,195-document corpus locally. Queries,
 answers, corpus files, tokenizers, and indexes are downloaded separately. Keep
 decrypted benchmark material private and follow the upstream licenses and notices.

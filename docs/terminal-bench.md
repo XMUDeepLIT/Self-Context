@@ -1,5 +1,7 @@
 # Terminal-Bench native execution
 
+**English** | [简体中文](zh/terminal-bench.md)
+
 Supply the Terminal-Bench 2.1 task export (89 tasks), its trusted digest manifest and a complete prebuilt-template map. A public registry revision is not specified; use the supplied directory rather than `terminal-bench@2.1`.
 
 For a source layout containing `task/`, `images/` and `dependency/`, export the subdirectories under `task/`. Each task needs `instruction.md`, schema-1.1 `task.toml`, `environment/` and `tests/test.sh`. Supply task runtime environment settings at launch, rather than embedding them in the export. Keep verifier tests under `tests/`; the transport removes pre-baked `/tests` before the actor starts.

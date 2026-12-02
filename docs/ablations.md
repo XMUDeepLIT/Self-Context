@@ -1,5 +1,7 @@
 # Component ablations
 
+**English** | [简体中文](zh/ablations.md)
+
 Compare full **Self-Context** against the three Table 2 ablation variants using
 Qwen3.8-27B and seeds 0, 1, and 2 across all three benchmarks. All variants run
 through the unified `self_context.engine` via `ContextProfile`.

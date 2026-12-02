@@ -1,5 +1,7 @@
 # Gateway and provider boundary
 
+**English** | [简体中文](zh/gateway.md)
+
 The gateway serves OpenAI Chat Completions at `/v1/chat/completions` and
 Anthropic Messages at `/v1/messages`. Configure the provider independently of
 the harness endpoint. All four harness/provider combinations are supported,

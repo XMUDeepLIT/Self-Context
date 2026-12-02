@@ -1,5 +1,7 @@
 # Context windows
 
+**English** | [简体中文](zh/context-windows.md)
+
 | Benchmark | Model request window |
 | --- | --- |
 | BrowseComp-Plus | 131,072 tokens |

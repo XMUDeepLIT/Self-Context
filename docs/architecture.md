@@ -1,5 +1,7 @@
 # Architecture
 
+**English** | [简体中文](zh/architecture.md)
+
 The gateway separates message formats, model transport, and context management.
 [Shared implementation ownership](code-structure.md) maps each common concern
 to its canonical module and describes the method-specific boundaries.

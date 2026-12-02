@@ -1,5 +1,7 @@
 # Documentation Index
 
+**English** | [简体中文](zh/README.md)
+
 Start with the root [README](../README.md) for the offline quick start and gateway usage, then follow the topic guides below.
 
 ## Getting Started and Gateway

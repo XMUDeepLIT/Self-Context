@@ -23,7 +23,9 @@ ASSET_TREES = (
 ROOT_FILES = (
     "pyproject.toml",
     "README.md",
+    "README_zh.md",
     "CONTRIBUTING.md",
+    "CONTRIBUTING_zh.md",
     ".env.example",
     ".gitignore",
     ".gitattributes",

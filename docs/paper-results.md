@@ -1,5 +1,7 @@
 # Paper-reported results
 
+**English** | [简体中文](zh/paper-results.md)
+
 Summary of the evaluation results reported in
 [arXiv:2612.01681](https://arxiv.org/abs/2612.01681) across **Qwen3.6-27B** and
 **Qwen3.8-27B** on **BrowseComp-Plus** (830 search tasks), **Terminal-Bench 2.1**

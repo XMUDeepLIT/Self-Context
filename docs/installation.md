@@ -1,5 +1,7 @@
 # Installation
 
+**English** | [简体中文](zh/installation.md)
+
 Use Python 3.12 on Linux/POSIX. The gateway checkpoint implementation uses
 `fcntl` locks, and native setup/launch scripts require a POSIX shell. Native
 Windows Python is not supported; use a Linux environment such as WSL instead.

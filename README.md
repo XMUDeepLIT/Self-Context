@@ -2,6 +2,8 @@
 
 [![arXiv](https://img.shields.io/badge/arXiv-2612.01681-b31b1b)](https://arxiv.org/abs/2612.01681) [![HF Paper](https://img.shields.io/badge/Hugging%20Face-Paper-fcd022?logo=huggingface&logoColor=000)](https://huggingface.co/papers/2612.01681) [![Project Page](https://img.shields.io/badge/project-self--context.github.io-15785c)](https://self-context.github.io/) [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
+**English** | [简体中文](README_zh.md)
+
 **Let a tool-using LLM decide what to remember, what to fold, and what to restore.** Self-Context is a graph-based plug-and-play context self-management framework between a frozen LLM and its native harness, combining **history management** ($\mathcal{T}$) and **graph management** ($\mathcal{G}$) without retraining model weights or altering task tools.
 
 [Paper](https://arxiv.org/abs/2612.01681) · [HF Paper](https://huggingface.co/papers/2612.01681) · [Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
@@ -169,7 +171,7 @@ Full file-level SHA-256 provenance manifests and license texts are provided in [
 ## Citation
 
 ```bibtex
-@misc{wang2026selfcontextgraphbasedcontextselfmanagement,
+@misc{wang2026self-context,
   title         = {Self-Context: Graph-Based Context Self-Management for Long-Horizon Agents},
   author        = {Ziheng Wang and Chengyi Yang and Renxu Bao and Zhishang Xiang and Chengsong Huang and Wenhao Li and Junnan Zhu and Delai Qiu and Yining Wang and Shengping Liu and Jinsong Su},
   year          = {2026},

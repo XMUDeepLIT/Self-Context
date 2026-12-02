@@ -1,5 +1,7 @@
 # Extension ideas
 
+**English** | [简体中文](zh/extensions.md)
+
 The following proposals are starting points for experiments. Keep each change in
 a separate configuration and compare it with the standard Self-Context setup.
 

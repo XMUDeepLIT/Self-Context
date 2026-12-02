@@ -1,5 +1,7 @@
 # Testing
 
+**English** | [简体中文](zh/validation.md)
+
 ## Offline checks
 
 Install the locked environment and run all checks:

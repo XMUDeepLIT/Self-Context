@@ -1,5 +1,7 @@
 # Scripts Overview
 
+**English** | [简体中文](README_zh.md)
+
 Utility scripts are grouped by workflow stage. Run Python scripts through `uv run --no-sync python scripts/<name>.py --help` from a source checkout.
 
 ## Environment and Release Packaging

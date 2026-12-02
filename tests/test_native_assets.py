@@ -645,7 +645,7 @@ class TestNativeLauncher:
                         return_value=selected,
                     ),
                     patch(
-                        "harnesses.native.launch._mini_config",
+                        "harnesses.native.launch.load_mini_swe_config",
                         return_value={"agent": {"step_limit": 100}},
                     ),
                 ):
