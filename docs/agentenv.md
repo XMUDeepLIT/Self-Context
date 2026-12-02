@@ -1,10 +1,11 @@
 # AgentENV setup
 
-The repository's current Terminal-Bench and QwenClawBench integration uses
-prebuilt AgentENV sandboxes through the E2B SDK. An installed `aenv` CLI alone
-does not establish runtime access or template readiness. See
-[execution environments](execution-environments.md) for AgentENV, DinD and
-host-Docker feasibility and their distinct validation requirements. Use Python 3.12 and separate environments for Harbor **0.20.0** (ACM/SPELL) and **0.16.1** (CLM). ACM also needs mini-swe-agent **2.4.6** and an offline runtime bundle. See [native launch](native-launch.md) for dependency import, installation and job commands.
+Terminal-Bench 2.1 and QwenClawBench v1.1 default to prebuilt AgentENV sandboxes
+through the E2B SDK. See [execution environments](execution-environments.md) for
+AgentENV, DinD, and host-Docker options. Use Python 3.12 and separate virtual
+environments for Harbor **0.20.0** (ACM / Spell) and **0.16.1** (CLM). ACM also
+requires mini-swe-agent **2.4.6** and an offline runtime bundle. See
+[native launch](native-launch.md) for installation and job commands.
 
 ## Required assets
 
@@ -16,9 +17,9 @@ Supply these assets before preparing a profile:
 - A task-ID-to-template map covering every task. TB can use a different template per task; the official QC runner requires one shared OpenClaw template.
 - For QC, the dataset export as well as the converted Harbor tasks. The template must include OpenClaw, its tools, the `node` user and grading dependencies.
 
-Task exports, runtime binaries and templates are supplied separately. Preparation checks local content; remote template availability and contents must be checked with the template maintainer. The transport uses prebuilt templates and does not build images. Service-wide CPU, memory and sandbox admission limits belong to the caller or
-AgentENV service. Configured per-job concurrency is 89 for TB and 100 for QC;
-these are trial limits, not evidence that a host can admit that many sandboxes.
+Preparation validates local asset manifests; verify remote template availability
+and service-level sandbox concurrency separately (default per-job trial
+concurrency is 89 for Terminal-Bench 2.1 and 100 for QwenClawBench v1.1).
 
 Each asset directory has a manifest stored **outside** that directory:
 

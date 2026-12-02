@@ -11,11 +11,11 @@ another controller, parser, retry loop, installer, or token-counting cache.
 | Buffered wire encoding / OpenAI SSE assembly | `self_context.engine.proxy.sse` | Gateway and stream evidence |
 | Session checkpoint ownership and scheduling | `self_context.engine.proxy.checkpoint` | Gateway app factories |
 | Full streamed evidence | `self_context.providers.stream_record` | Relay summaries and full records |
-| Exact model-window counting | `self_context.window_count` | Window gate and SPELL router |
-| MEM1 / SelfCompact controllers and native transport | `baselines.context_policies` | Method-specific CLI/import entries |
+| Exact model-window counting | `self_context.window_count` | Window gate and Spell router |
+| Mem1 / Self-Compact controllers and native transport | `baselines.context_policies` | Method-specific CLI/import entries |
 | Folding native bridge | `baselines.context_policies.folding_bridge` | Native/TB/QC variants |
-| OpenClaw policy patches | `baselines.context_policies.openclaw` | MEM1/SelfCompact model variants |
-| SPELL BCP execution | `baselines.spell.bcp.spell_bcp_runtime` | Qwen3.6/Qwen3.8 entry defaults |
+| OpenClaw policy patches | `baselines.context_policies.openclaw` | Mem1 / Self-Compact model variants |
+| Spell BCP execution | `baselines.spell.bcp.spell_bcp_runtime` | Qwen3.6/Qwen3.8 entry defaults |
 | ACM installed agent | `harnesses.native.acm.AcmSmokeAgent` | Native launcher and baseline import |
 
 ## Boundaries
@@ -29,7 +29,7 @@ Each wire has one canonical encoder. The stream assembler
 selects choice zero for an actor action, retains every original fragment for
 evidence, and caches parsing only while the captured bytes are unchanged.
 
-MEM1 and SelfCompact share transport, controller mechanics, and CLI plumbing;
+Mem1 and Self-Compact share transport, controller mechanics, and CLI plumbing;
 their actual policy decisions remain different. Folding variants retain the
 specific native-tool binding and auxiliary-call behavior they need. Qwen model
 entrypoints select their defaults without duplicating the execution loop.

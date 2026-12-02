@@ -27,16 +27,16 @@ METHODS = {
     "vanilla": "Vanilla Harness",
     "sla": "SLA",
     "clm": "CLM",
-    "spell": "SPELL",
-    "acm": "ACM-Style",
+    "spell": "Spell",
+    "acm": "ACM",
     "context-folding": "Context-Folding",
-    "self-compacting": "Self-Compacting",
-    "mem1": "MEM1",
+    "self-compacting": "Self-Compact",
+    "mem1": "Mem1",
 }
 ABLATIONS = {
-    "graph-only": "Without history management",
-    "fold-only": "Without graph management",
-    "flat-xml": "Without both modules (XML control)",
+    "graph-only": "w/o T (without history management)",
+    "fold-only": "w/o G (without graph management)",
+    "flat-xml": "w/o T and G (without history and graph management)",
 }
 
 

@@ -54,14 +54,14 @@ there is no implicit resume or infrastructure retry.
 | Vanilla Harness | `vanilla` | Bundled gateway and adapters |
 | SLA | `sla` | Bundled gateway and adapters |
 | CLM | `clm` | `SELF_CONTEXT_CLM_PATH`, `CLM_PYTHON`, Harbor 0.16.1 profile |
-| SPELL | `spell` | `SPELL_BUNDLE`, `SPELL_RUNTIME_ROOT` for BCP; `SELF_CONTEXT_SHIM/musl_shim.sh` for native actors |
-| ACM-Style | `acm` | Bundled controller and `benchmarks/baselines/acm/policy.yaml` |
+| Spell | `spell` | `SPELL_BUNDLE`, `SPELL_RUNTIME_ROOT` for BCP; `SELF_CONTEXT_SHIM/musl_shim.sh` for native actors |
+| ACM | `acm` | Bundled controller and `benchmarks/baselines/acm/policy.yaml` |
 | Context-Folding | `context-folding` | `SELF_CONTEXT_FOLDAGENT_PATH`, `SELF_CONTEXT_FOLDING_BOOKKEEPING_TOKENIZER`; BCP also needs `FOLD_CPU_REQUEST`, `FOLD_TOOL_WORKERS` |
-| Self-Compacting | `self-compacting` | Source inputs in its baseline manifest |
-| MEM1 | `mem1` | Source inputs in its baseline manifest |
-| Graph-only | `graph-only` | Unified engine context profile |
-| Fold-only | `fold-only` | Unified engine context profile |
-| XML control | `flat-xml` | Bundled XML mode |
+| Self-Compact | `self-compacting` | Source inputs in its baseline manifest |
+| Mem1 | `mem1` | Source inputs in its baseline manifest |
+| `w/o` $\mathcal{T}$ | `graph-only` | Unified engine context profile (without history management) |
+| `w/o` $\mathcal{G}$ | `fold-only` | Unified engine context profile (without graph management) |
+| `w/o` $\mathcal{T}$ `and` $\mathcal{G}$ | `flat-xml` | Unified engine context profile (XML `<commit>` control) |
 
 See [baseline setup](baselines.md) for input preparation and
 [ablations](ablations.md) for the component controls.
@@ -70,10 +70,10 @@ See [baseline setup](baselines.md) for input preparation and
 
 | Actor | Limits |
 | --- | --- |
-| ReAct / ACM | 30 actor turns; 1,024 reply tokens |
+| Vanilla Harness / Self-Context / ACM | 30 actor turns; 1,024 reply tokens |
 | Context-Folding | 36 model calls; 30 external calls |
-| Self-Compacting / MEM1 | 100 total calls including policy calls |
-| SPELL | Depth 31 (30 chained model calls); 4,096 reply tokens; one pass |
+| Self-Compact / Mem1 | 100 total calls including policy calls |
+| Spell | Depth 31 (30 chained model calls); 4,096 reply tokens; one pass |
 | CLM | 30 steps; 28,672-token context budget; 4,096 reply tokens; thinking disabled |
 
 The plan reports complete limits. Each BCP run uses one 131,072-token model gate,

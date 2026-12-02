@@ -21,7 +21,7 @@ Tests cover graph operations, context reconstruction, message codecs, model
 backends, streaming, recording, dataset handling, launch commands and results.
 The developer environment includes Harbor for native SDK import tests. Offline
 tests do not require model weights, a GPU, a VM, or live model/judge services.
-CLM and SPELL production dependencies use their separate native environments;
+CLM and Spell production dependencies use their separate native environments;
 see [baseline setup](baselines.md).
 
 ## Release hygiene
@@ -70,25 +70,10 @@ and fresh wheel installation.
 
 ## Optional live GPU portability probe
 
-`scripts/validate_gpu_portability.py` runs a small, real local Hugging Face
-inference probe through the Self-Context gateway using an in-process HTTPX
-transport backed by actual model generation, not an SGLang server. It is **not**
-a benchmark reproduction, an FP8 validation, or evidence of model-controlled
-folding.
-It does not use canned model completions, download checkpoints, or fall back to
-CPU execution.
-
-Use a separate Linux GPU environment with this package installed, a compatible
-CUDA-enabled PyTorch/Transformers stack, Accelerate for device mapping, and
-optionally bitsandbytes for `--load-in-8bit`. These GPU dependencies are not
-installed by the base package. The independent successful probe used an A800
-80 GB, PyTorch 2.6.0+cu124 and Transformers 5.24.0 with a Qwen3.8-27B BF16
-checkpoint loaded using bitsandbytes INT8. That Transformers version is outside
-the locked `data` extra's `<5` constraint; do not silently replace the locked
-reproduction environment. Compatibility of other GPU stacks is not established
-by that run.
-
-From an extracted source directory, using the GPU environment's interpreter:
+`scripts/validate_gpu_portability.py` runs an end-to-end local Hugging Face
+inference smoke check through the Self-Context gateway using an in-process HTTPX
+transport. Use a separate Linux GPU environment with CUDA-enabled
+PyTorch/Transformers, Accelerate, and optionally bitsandbytes (`--load-in-8bit`):
 
 ```sh
 python scripts/validate_gpu_portability.py \
@@ -98,35 +83,14 @@ python scripts/validate_gpu_portability.py \
   --load-in-8bit --max-new-tokens 768
 ```
 
-For a wheel installation, omit `--repo-dir` and locate the packaged script:
+For an installed wheel, omit `--repo-dir` and locate the packaged script via
+`RELEASE_ROOT="$(python -m self_context.resources)"`. Both `--model-dir` (local
+checkpoint) and `--output-dir` (new or empty directory) are required.
 
-```sh
-RELEASE_ROOT="$(python -m self_context.resources)"
-python "$RELEASE_ROOT/scripts/validate_gpu_portability.py" --help
-```
-
-Both `--model-dir` and `--output-dir` are required. The output directory must be
-new or empty. Without `--load-in-8bit`, the checkpoint's native loading behavior
-is used; the successful INT8 run does not validate this alternative. All model
-files must already be local. The probe requires CUDA/BF16 support and refuses
-parameters placed on CPU or disk.
-
-The live assertions check actual generated graph-add operations, gateway
-acceptance of the finding node containing the computed result, graph traces,
-usage, and the cleaned answer `56` for `7*8`; a separate vanilla request checks
-the same answer. Delivery repair is disabled. Separately, a deterministic,
-provider-free two-observation test verifies fold visibility and exact restore.
-Its success must not be described as model-generated fold/unfold behavior.
-
-The script writes `report.json`, provider exchanges, traces, and local session
-checkpoints, returning nonzero when an assertion or execution fails. These
-artifacts can contain prompts, completions, local paths and trusted-only pickle
-state: keep them private, do not commit them, and never load untrusted session
-checkpoints. Inspect the report's model, software and hardware fields before
-comparing results. Offline tests of this tool cover CLI parsing and deterministic
-engine behavior only; they do not constitute live GPU validation. Full FP8
-benchmark reproduction still requires the model services, datasets, sandboxes,
-judges and experiment matrix described below.
+The probe verifies generated `<graph>` `add` operations, gateway state updates,
+trace logging, and a separate two-turn fold/unfold roundtrip, writing
+`report.json` and private session artifacts to `--output-dir`. Keep output
+directories private and do not load untrusted pickle checkpoints.
 
 ## Live checks
 

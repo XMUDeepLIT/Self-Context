@@ -9,7 +9,7 @@
 These limits apply to both Qwen models and all methods and ablations, including
 requested completion tokens. The shared model server can remain at 262144.
 The experiment launcher starts one run-owned BCP gate and routes actor model
-requests through it, including direct baselines and SPELL. Retrieval and judge
+requests through it, including direct baselines and Spell. Retrieval and judge
 requests use their own endpoints.
 
 `SELF_CONTEXT_WINDOW` configures a policy proxy, not a direct client's model server.

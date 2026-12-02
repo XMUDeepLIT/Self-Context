@@ -42,7 +42,7 @@ answers out of patches.
 
 Change dependencies in `pyproject.toml`, run `uv lock`, and commit `uv.lock`.
 Use `uv sync --locked --extra data --group dev` to install the resolved versions.
-Native CLM and SPELL environments are separate from this developer environment;
+Native CLM and Spell environments are separate from this developer environment;
 see [baseline setup](docs/baselines.md).
 
 Run offline tests and distribution checks as described in
@@ -56,20 +56,9 @@ First-party contributions use Apache-2.0. Preserve third-party source references
 licenses and notices when adding or changing bundled components. CLM remains
 CC BY-NC 4.0; do not relabel third-party code as Apache-2.0.
 
-## Documentation design
+## Documentation
 
-The onboarding order takes inspiration from the read-only reference
-[AgentFlow README](https://github.com/lupantech/AgentFlow/blob/main/README.md),
-its [quick start](https://github.com/lupantech/AgentFlow/blob/main/quick_start.py),
-[environment checks](https://github.com/lupantech/AgentFlow/blob/main/assets/doc/test_env.md)
-and [log guide](https://github.com/lupantech/AgentFlow/blob/main/assets/doc/logs.md).
-We borrow the separation of a runnable first experience, environment diagnostics,
-own-model configuration and an artifact map. We do not copy its promotional
-language, training claims, scores or unrelated output layout. Our offline demo
-uses scripted replies and real engine state; it is not evidence of live model
-quality. Document only actual runner artifacts and verified citation metadata.
-
-Keep local Markdown links valid and distinguish source-checkout commands from
-wheel resource discovery. Never present illustrative output as captured terminal
-evidence, estimated counts as exact billing, or missing usage as zero. Use
-`ContextProfile` for component controls rather than a parallel engine copy.
+Keep local Markdown links valid, align method and component names with the paper,
+and distinguish source-checkout commands from installed-wheel resource discovery
+(`SELF_CONTEXT_ROOT` unset). Use `ContextProfile` for component ablations rather
+than maintaining parallel engine copies.

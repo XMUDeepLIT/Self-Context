@@ -122,33 +122,17 @@ The wrapper validates the checkpoint before launch. Dry-run only prints commands
 use `--host` and network access controls for remote access.
 
 Serving settings are TP 4, DP 1, context 262144, static memory fraction 0.8,
-a default cap of 64 running requests, Mamba cache 320, BF16 compute, FP8 quantization,
-`qwen3_coder` tool parser, and `qwen3` reasoning parser. Metrics are enabled.
-The wrapper uses `--trust-remote-code`; review checkpoint code and isolate the
-runtime appropriately. [BCP context gates](context-windows.md) apply the smaller
-benchmark window without lowering the shared server's limit.
+a default cap of 64 running requests (`--max-running-requests 128` for higher
+concurrency), Mamba cache 320, BF16 compute, FP8 quantization, `qwen3_coder`
+tool parser, and `qwen3` reasoning parser. Metrics are enabled. The wrapper uses
+`--trust-remote-code`; review checkpoint code and isolate the runtime
+appropriately. [BCP context gates](context-windows.md) enforce the 131,072-token
+BrowseComp-Plus window without lowering the shared server's 262,144-token limit.
 
-`--max-running-requests 128` selects the prepared request cap without changing
-model sampling or benchmark grading. A request cap is not a measured throughput
-claim or a guarantee of 128 simultaneous full-window contexts. Sandbox admission
-and inference-server request limits are separate controls.
+## SM80 (A100 / A800) serving notes
 
-## SM80 preparation checks
-
-The A100/A800 preparation pins SGLang source commit
-`bff3f6ae7e47ae7faf330880c0aa232910ff0140` and Torch `2.14.1+cu130` in isolated
-runtimes. Source identity is recorded independently of package version metadata:
-the source archive reports `0.0.0.dev0` because it lacks Git metadata. Do not
-relabel that as a verified development package version.
-
-The reviewed SM80 path uses FP8 weight-only Marlin with BF16 activations,
-including block-scale conversion. It does not provide native FP8 GEMM and does
-not substitute a BF16 checkpoint. The prepared launch environment explicitly
-sets `SGLANG_FORCE_FP8_MARLIN=1`. CPU import and CLI checks do not establish that
-the full model, hybrid-attention kernels or TP4 inference work on the allocated
-hardware. The four-host preparation passed CPU imports, CLI help and 14
-model-verifier tests per host. The installed CLIs confirmed Mamba-cache support;
-no GPU startup or inference was performed. Verify actual startup and a small
-inference before reporting readiness.
-Use Mamba-cache options only after the installed CLI confirms support, and
-retain checkpoint hash, runtime, allocation and startup receipts.
+On SM80 GPUs without native FP8 GEMM, serve the pinned `-FP8` checkpoints via
+FP8 weight-only Marlin with BF16 activations (`SGLANG_FORCE_FP8_MARLIN=1`). Our
+reference runtime uses SGLang commit `bff3f6ae7e47ae7faf330880c0aa232910ff0140`
+with Torch `2.14.1+cu130`. Verify TP4 startup and a live completion request on
+the allocated GPUs before launching full benchmark matrices.

@@ -8,11 +8,12 @@ Completions or Anthropic Messages) and any upstream LLM provider:
 
 At each turn t, the model emits optional XML context operations alongside its
 native tool calls or final answer:
-  - Working graph G_t (`add`, `edit`, `link`, `remove`): persistent, editable
-    DAG of Goals, Subgoals, Hypotheses, Plans, and verified Findings.
+  - Working graph G_t (`add`, `edit`, `link`, `remove`): editable directed
+    working graph of `goal`, `subgoal`, `finding`, `hypothesis`, `plan`, and
+    `answer` nodes managed by G.
   - Critical history F_t (`fold`, `unfold`): whole-turn compression of
-    (h_i, a_i, o_i) into a one-line summary note, with lossless restoration
-    from the native harness history H_t on demand.
+    (h_i, a_i, o_i) into a concise summary note managed by T, with lossless
+    restoration from the native history H_t on demand.
 
 Package layout
 --------------

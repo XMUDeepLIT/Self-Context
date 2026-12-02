@@ -1,10 +1,10 @@
 # Self-Context
 
-[![arXiv](https://img.shields.io/badge/arXiv-2612.01681-b31b1b)](https://arxiv.org/abs/2612.01681) [![Project Page](https://img.shields.io/badge/project-self--context.github.io-15785c)](https://self-context.github.io/) [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.01681-b31b1b)](https://arxiv.org/abs/2612.01681) [![HF Paper](https://img.shields.io/badge/Hugging%20Face-Paper-fcd022?logo=huggingface&logoColor=000)](https://huggingface.co/papers/2612.01681) [![Project Page](https://img.shields.io/badge/project-self--context.github.io-15785c)](https://self-context.github.io/) [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-**Let a tool-using LLM decide what to remember, what to fold, and what to restore.** Self-Context is an inference-time gateway for long-horizon agents. It adds a working graph and reversible, whole-turn context management to an existing harness, without retraining the model or replacing its task tools.
+**Let a tool-using LLM decide what to remember, what to fold, and what to restore.** Self-Context is a graph-based plug-and-play context self-management framework between a frozen LLM and its native harness, combining **history management** ($\mathcal{T}$) and **graph management** ($\mathcal{G}$) without retraining model weights or altering task tools.
 
-[Paper](https://arxiv.org/abs/2612.01681) · [Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
+[Paper](https://arxiv.org/abs/2612.01681) · [HF Paper](https://huggingface.co/papers/2612.01681) · [Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
 
 ## Quick start
 
@@ -17,7 +17,7 @@ uv sync --locked
 uv run --no-sync python quick_start.py
 ```
 
-The demo needs **no API key, model, dataset, or sandbox**. Installing dependencies may need network access; the demo itself runs offline. It uses scripted model replies with the real engine so you can see the graph change, a turn fold, and the final answer. This is a mechanism demonstration, not a benchmark.
+The demo runs offline with **no API key, model weights, dataset, or sandbox**, driving the real graph and whole-turn fold engine with scripted replies.
 
 Actual output excerpt:
 
@@ -28,41 +28,41 @@ Answer: The River Alder runs through Larkspur, Mira Vale's birthplace.
 
 ## How it works
 
-Conventional long-horizon harnesses either accumulate raw interaction logs until attention degrades (`Vanilla`), or trigger external summarization / sliding-window rules that overwrite evidence irreversibly. Self-Context instead exposes context curation as an **intrinsic, reversible control surface** for the frozen LLM itself—synthesizing an effective prompt $c_t = \mathcal{F}_t \oplus \mathcal{G}_t$ at every turn without changing model weights or benchmark verifiers:
+Long-horizon agents face two core context bottlenecks: **accumulating context noise** under direct accumulation (`Vanilla Harness`) and **irreversible context compaction** when external summarizers overwrite raw clues that later turns need again. Self-Context exposes context curation to the actor itself, assembling the next model-facing context $c_t = F_t \oplus G_t$ at each turn:
 
 ```text
   Agent Harness (OpenAI / Anthropic SDK, unchanged tools & verifiers)
-        │  raw trajectory H_t
+        │  native history H_t
         ▼
   ┌─────────────────────────────────────────────────────────────────┐
   │  Self-Context Gateway  (c_t = F_t ⊕ G_t)                        │
-  │   • Working Graph G_t : <node op="add|edit|remove" .../>        │
-  │   • Whole-Turn Fold   : <node op="fold|unfold" turns="k"/>      │
+  │   • Graph Management 𝒢   : <node op="add|edit|link|remove" .../>│
+  │   • History Management 𝒯 : <node op="fold|unfold" turns="k"/>   │
   └─────────────────────────────────────────────────────────────────┘
-        │  curated prompt c_t                ▲  <graph> ops + action
+        │  next context c_t                  ▲  <graph> ops + action
         ▼                                    │
   Upstream LLM (vLLM / SGLang / OpenAI / Anthropic)
 ```
 
-- **Working graph ($\mathcal{G}_t$):** record verified findings, relate hypotheses to evidence, and prune obsolete plans as the task progresses (`0.88×` prune-to-add ratio across 255k operations).
-- **Whole-turn Fold/Unfold ($\mathcal{F}_t$):** fold a complete interaction unit $(h_i, a_i, o_i)$—including assistant content, retained reasoning, tool calls, and paired tool results—into one non-executable assistant summary note. `unfold` restores the exact raw turn from native history on demand without re-executing tools.
+- **Editable working graph ($G_t = \mathcal{G}(G_{t-1}, u_t^{\mathcal{G}})$):** maintains `goal`, `subgoal`, `finding`, `hypothesis`, `plan`, and `answer` nodes via `add`, `edit`, `link`, and `remove` (`0.88×` remove-to-add ratio across 255,208 recorded operations).
+- **Critical history ($F_t = \mathcal{T}(H_t, U_t)$):** folds a complete interaction turn $(h_i, a_i, o_i)$—assistant content, retained reasoning, tool calls, and paired tool results—into a concise assistant summary note while preserving native history $H_t$ so `unfold` can restore any raw turn losslessly on demand.
 
-The harness still executes the original task tools; the gateway strips `<graph>` blocks from the outbound reply and applies graph and fold updates before assembling $c_{t+1}$.
+The harness executes native task tools unchanged; the gateway strips `<graph>` blocks from outbound responses and updates $F_t$ and $G_t$ before constructing the next input.
 
 ![Paper Figure 2: model, gateway, working graph, and native harness](docs/paper/method.png)
 
-[History protocol](docs/whole-turn-fold.md) · [Architecture](docs/architecture.md) · [Why context management matters (paper Figure 1)](docs/paper/intro.png)
+[History protocol](docs/whole-turn-fold.md) · [Architecture](docs/architecture.md) · [Why context self-management matters (paper Figure 1)](docs/paper/intro.png)
 
 ## Results
 
-In the paper's three-run evaluation, Self-Context had the highest macro-average score among nine methods on both backbones and improved over Vanilla Harness on all six model–benchmark pairs. Gains are percentage points relative to Vanilla Harness.
+Across three independent runs on **BrowseComp-Plus** (search), **Terminal-Bench 2.1** (code), and **QwenClawBench v1.1** (working), Self-Context achieves the highest macro-average score among all nine evaluated methods on both backbones and improves over Vanilla Harness on all six model–benchmark pairs. Gains are percentage points relative to Vanilla Harness.
 
 | Backbone | Vanilla Harness | Self-Context | Gain |
 |---|---:|---:|---:|
 | Qwen3.6-27B | 47.8% | **51.4%** | **+3.6 pp** |
 | Qwen3.8-27B | 64.1% | **69.8%** | **+5.7 pp** |
 
-For Qwen3.8-27B, BrowseComp-Plus rose from **53.1% to 57.3%**, Terminal-Bench 2.1 from **74.2% to 82.0%**, and QwenClawBench from **65.0% to 70.2%**. Terminal-Bench and QwenClawBench also used **31.8% fewer** and **25.1% fewer** interaction turns, respectively. Turn counts do not measure tokens, latency, or inference cost. These are reported paper results, not a rerun of this release.
+On Qwen3.8-27B, BrowseComp-Plus improves from **53.1% to 57.3%**, Terminal-Bench 2.1 from **74.2% to 82.0%**, and QwenClawBench v1.1 from **65.0% to 70.2%**, while Terminal-Bench 2.1 and QwenClawBench v1.1 use **31.8% fewer** and **25.1% fewer** interaction turns, respectively.
 
 <details>
 <summary>Paper tables and cumulative-success curves</summary>
@@ -96,7 +96,7 @@ from self_context import GatewayConfig, Graph, create_app, serialize_graph
 # 1. Inspect or drive the working graph directly
 graph = Graph()
 graph.add("g", "Find Mira Vale's birthplace river", turn=0, type="goal")
-graph.add("f1", "Born in Larkspur (River Alder)", turn=1, type="fact", parents=["g"])
+graph.add("f1", "Born in Larkspur (River Alder)", turn=1, type="finding", parents=["g"])
 print(serialize_graph(graph))
 
 # 2. Or mount the ASGI gateway in-process with explicit settings
@@ -117,11 +117,11 @@ See [Gateway](docs/gateway.md) for Anthropic upstream setup, separate provider a
 | What | Scope |
 |---|---|
 | Backbones | Qwen3.6-27B-FP8 (`qwen36`), Qwen3.8-27B-FP8 (`qwen38`) |
-| Benchmarks | BrowseComp-Plus (`bcp`, 830 tasks), Terminal-Bench 2.1 (`tb21`, 89), QwenClawBench v1.1 (`qwenclaw`, 100) |
-| Methods | Self-Context, Vanilla, SLA, CLM, SPELL, ACM-Style, Context-Folding, Self-Compacting, MEM1 |
-| Ablations | Graph-only (no $\mathcal{T}$), Fold-only (no $\mathcal{G}$), Flat-XML (neither) |
+| Benchmarks | BrowseComp-Plus (`bcp`, 830 search tasks), Terminal-Bench 2.1 (`tb21`, 89 code tasks), QwenClawBench v1.1 (`qwenclaw`, 100 working tasks) |
+| Methods | Self-Context, Vanilla Harness, Mem1, Spell, SLA, Self-Compact, Context-Folding, CLM, ACM |
+| Ablations | `w/o` $\mathcal{T}$ (`graph-only`), `w/o` $\mathcal{G}$ (`fold-only`), `w/o` $\mathcal{T}$ `and` $\mathcal{G}$ (`flat-xml`) |
 
-Prepare the [models](docs/models.md), [data](docs/datasets.md), [baselines](docs/baselines.md), and [execution environments](docs/execution-environments.md). Terminal-Bench and QwenClawBench default to AgentENV; `NATIVE_BACKEND=docker` explicitly selects host Docker for Self-Context on those benchmarks. Use [.env.example](.env.example) as a reference, not a loaded configuration. Keep credentials private; Wheel users should leave `SELF_CONTEXT_ROOT` unset for packaged resource discovery.
+Prepare the [models](docs/models.md), [data](docs/datasets.md), [baselines](docs/baselines.md), and [execution environments](docs/execution-environments.md). Terminal-Bench 2.1 and QwenClawBench v1.1 default to AgentENV; `NATIVE_BACKEND=docker` selects host Docker for Self-Context on those benchmarks. Keep credentials private (see [.env.example](.env.example)), and leave `SELF_CONTEXT_ROOT` unset when running from an installed wheel.
 
 ```sh
 uv sync --locked --extra data --group dev
@@ -130,7 +130,7 @@ uv run --no-sync self-context run --model qwen38 --benchmark bcp \
   --method self-context --seed 0 --limit 1 --dry-run
 ```
 
-Doctor and dry-run do not launch experiments. See the [experiment guide](docs/running.md) for single-task smoke runs, full matrices, and aggregation; see [trajectories](docs/trajectories.md) for recordings and evidence boundaries. A smoke run cannot be aggregated as a full benchmark score.
+See the [experiment guide](docs/running.md) for single-task smoke checks, full 3-seed matrices, and score aggregation, and [trajectories](docs/trajectories.md) for wire recording and trace verification.
 
 ## Code map
 
@@ -157,11 +157,11 @@ Our evaluation infrastructure and comparison baselines build upon open-source be
 | **Benchmark** | QwenClawBench v1.1 | [SKYLENAGE-AI/QwenClawBench](https://github.com/SKYLENAGE-AI/QwenClawBench) (`ca8af7f9`) | MIT | [`benchmarks/harnesses/qwenclawbench/`](benchmarks/harnesses/qwenclawbench/) |
 | **Baseline** | SLA | [Alex-q-z/stateless-language-agents](https://github.com/Alex-q-z/stateless-language-agents) (`1271183f`) | Paper reference | [`benchmarks/baselines/sla/`](benchmarks/baselines/sla/) |
 | **Baseline** | CLM | [facebookresearch/context-language-models](https://github.com/facebookresearch/context-language-models) (`648a48b2`) | CC BY-NC 4.0 | [`benchmarks/baselines/clm/`](benchmarks/baselines/clm/) |
-| **Baseline** | SPELL | [lukejoconnor/spell](https://github.com/lukejoconnor/spell) (`29cc9201`) | MIT | [`benchmarks/baselines/spell/`](benchmarks/baselines/spell/) |
-| **Baseline** | ACM-Style | [lixiaochuan2020/agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) (`f06f90e7`) | MIT | [`benchmarks/baselines/acm/`](benchmarks/baselines/acm/) |
+| **Baseline** | Spell | [lukejoconnor/spell](https://github.com/lukejoconnor/spell) (`29cc9201`) | MIT | [`benchmarks/baselines/spell/`](benchmarks/baselines/spell/) |
+| **Baseline** | ACM | [lixiaochuan2020/agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) (`f06f90e7`) | MIT | [`benchmarks/baselines/acm/`](benchmarks/baselines/acm/) |
 | **Baseline** | Context-Folding | [sunnweiwei/FoldAgent](https://github.com/sunnweiwei/FoldAgent) (`58a2d696`) | Apache-2.0 | [`benchmarks/baselines/folding/`](benchmarks/baselines/folding/) |
-| **Baseline** | Self-Compacting | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) (`12958172`) | MIT | [`benchmarks/baselines/selfcompact/`](benchmarks/baselines/selfcompact/) |
-| **Baseline** | MEM1 | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) (`7571dcca`) | MIT | [`benchmarks/baselines/mem1/`](benchmarks/baselines/mem1/) |
+| **Baseline** | Self-Compact | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) (`12958172`) | MIT | [`benchmarks/baselines/selfcompact/`](benchmarks/baselines/selfcompact/) |
+| **Baseline** | Mem1 | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) (`7571dcca`) | MIT | [`benchmarks/baselines/mem1/`](benchmarks/baselines/mem1/) |
 | **Style Config** | Google Python Style | [google/styleguide](https://github.com/google/styleguide) (`pylintrc`) | Apache-2.0 | [`.pylintrc`](.pylintrc) |
 
 Full file-level SHA-256 provenance manifests and license texts are provided in [`NOTICE`](NOTICE), [`benchmarks/harnesses/NOTICE.md`](benchmarks/harnesses/NOTICE.md), [`benchmarks/vendor/bcp/NOTICE.md`](benchmarks/vendor/bcp/NOTICE.md), and [`benchmarks/configs/provenance/`](benchmarks/configs/provenance/).

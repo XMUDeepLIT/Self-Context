@@ -37,9 +37,8 @@ uv sync --locked
 uv run --no-sync python quick_start.py
 ```
 
-The deterministic demo exercises the actual graph and history-management code.
-Its character counts and character-based token estimates are not billed model
-tokens or benchmark results.
+The scripted demo exercises the production graph and history-management engine
+offline using serialized character counts.
 
 ### A native turn and its folded placeholder
 

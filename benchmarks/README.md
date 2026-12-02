@@ -2,8 +2,8 @@
 
 This directory groups all benchmark evaluation adapters, comparison baselines, configuration manifests, and vendored task helpers:
 
-- [`harnesses/`](harnesses/): Native benchmark adapters and sandbox transports for **Terminal-Bench 2.1**, **BrowseComp-Plus**, and **QwenClawBench v1.1** (`native/`, `qwenclawbench/`, `bcp_clm.py`).
-- [`baselines/`](baselines/): Comparison context-management methods (**SLA**, **CLM**, **SPELL**, **ACM-Style**, **Context-Folding**, **Self-Compacting**, **MEM1**) and shared policy bridges.
+- [`harnesses/`](harnesses/): Native benchmark adapters and sandbox transports for **BrowseComp-Plus** (search), **Terminal-Bench 2.1** (code), and **QwenClawBench v1.1** (working) (`native/`, `qwenclawbench/`, `bcp_clm.py`).
+- [`baselines/`](baselines/): Comparison context-management methods (**SLA**, **CLM**, **Spell**, **ACM**, **Context-Folding**, **Self-Compact**, **Mem1**) and shared policy bridges.
 - [`configs/`](configs/README.md): Model checkpoints, auxiliary tokenizers, isolated native SDK environment locks (`environments/`), and SHA-256 provenance manifests (`provenance/`).
 - [`vendor/`](vendor/): Vendored BrowseComp-Plus BM25 retrieval and document store helpers.
 
@@ -21,10 +21,10 @@ Every third-party benchmark adapter, task grader, and baseline implementation un
 | **BrowseComp-Plus** | [texttron/BrowseComp-Plus](https://github.com/texttron/BrowseComp-Plus) | `arXiv:2508.06600` | MIT (dataset card) | [`vendor/bcp/NOTICE.md`](vendor/bcp/NOTICE.md) |
 | **SLA** | [Alex-q-z/stateless-language-agents](https://github.com/Alex-q-z/stateless-language-agents) | `1271183f6c73729d0c5e1602e12951fba59cf657` | Paper reference | [`../docs/baselines.md`](../docs/baselines.md) |
 | **CLM** | [facebookresearch/context-language-models](https://github.com/facebookresearch/context-language-models) | `648a48b2b2305624b58204288367026823911828` | CC BY-NC 4.0 | [`baselines/clm/LICENSE`](baselines/clm/LICENSE) |
-| **SPELL** | [lukejoconnor/spell](https://github.com/lukejoconnor/spell) | `29cc920158124747022a6e5bc607c59ffd1e89ff` | MIT | [`baselines/spell/upstream/LICENSE`](baselines/spell/upstream/LICENSE) |
-| **ACM-Style** | [lixiaochuan2020/agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) | `f06f90e728af8580a4515812425c1620144145a2` | MIT | [`baselines/acm/LICENSE`](baselines/acm/LICENSE) |
+| **Spell** | [lukejoconnor/spell](https://github.com/lukejoconnor/spell) | `29cc920158124747022a6e5bc607c59ffd1e89ff` | MIT | [`baselines/spell/upstream/LICENSE`](baselines/spell/upstream/LICENSE) |
+| **ACM** | [lixiaochuan2020/agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) | `f06f90e728af8580a4515812425c1620144145a2` | MIT | [`baselines/acm/LICENSE`](baselines/acm/LICENSE) |
 | **Context-Folding** | [sunnweiwei/FoldAgent](https://github.com/sunnweiwei/FoldAgent) | `58a2d6964ecebe99940529eace50a0558901b8a5` | Apache-2.0 | [`baselines/folding/upstream/LICENSE`](baselines/folding/upstream/LICENSE) |
-| **Self-Compacting** | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT | [`baselines/selfcompact/LICENSE`](baselines/selfcompact/LICENSE) |
-| **MEM1** | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` | MIT | [`baselines/mem1/LICENSE`](baselines/mem1/LICENSE) |
+| **Self-Compact** | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT | [`baselines/selfcompact/LICENSE`](baselines/selfcompact/LICENSE) |
+| **Mem1** | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` | MIT | [`baselines/mem1/LICENSE`](baselines/mem1/LICENSE) |
 
 Run `python scripts/vendor_baselines.py --verify` from the repository root to verify SHA-256 integrity across all vendored baseline snapshots against [`configs/provenance/baseline_sources.json`](configs/provenance/baseline_sources.json).

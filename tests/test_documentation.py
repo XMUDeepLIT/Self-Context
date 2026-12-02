@@ -33,11 +33,11 @@ def test_root_readme_explains_actual_experiment_scope():
         "100",
         "SLA",
         "CLM",
-        "SPELL",
-        "ACM-Style",
+        "Spell",
+        "ACM",
         "Context-Folding",
-        "Self-Compacting",
-        "MEM1",
+        "Self-Compact",
+        "Mem1",
         "AgentENV",
     ):
         assert term in readme

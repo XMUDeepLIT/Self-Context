@@ -1,19 +1,19 @@
 # Baselines
 
-Baseline policies support Qwen3.6-27B and Qwen3.8-27B on BrowseComp-Plus (830 tasks), Terminal-Bench 2.1 (89 tasks) and QwenClawBench (100 tasks). `self_context` handles dispatch; the `benchmarks/baselines/` directories contain policy sources and adapters. See [native launch](native-launch.md) for TB/QC jobs and [BCP CLM](bcp-clm.md) for its Docker backend.
+Baseline policies support **Qwen3.6-27B** and **Qwen3.8-27B** on **BrowseComp-Plus** (830 search tasks), **Terminal-Bench 2.1** (89 code tasks), and **QwenClawBench v1.1** (100 working tasks). `self_context` handles dispatch; `benchmarks/baselines/` contains policy sources and adapters. See [native launch](native-launch.md) for Terminal-Bench / QwenClawBench jobs and [BCP CLM](bcp-clm.md) for its Docker backend.
 
 ## Sources and licenses
 
 | Policy | Upstream | Source reference | License |
 |---|---|---|---|
-| Vanilla | Project passthrough | `src/self_context/engine/proxy` | Apache-2.0 |
-| SLA | [stateless-language-agents](https://github.com/Alex-q-z/stateless-language-agents) | `1271183f6c73729d0c5e1602e12951fba59cf657` | No software license in the paper-only repository |
+| Vanilla Harness | Project passthrough | `src/self_context/engine/proxy` | Apache-2.0 |
+| SLA | [stateless-language-agents](https://github.com/Alex-q-z/stateless-language-agents) | `1271183f6c73729d0c5e1602e12951fba59cf657` | Paper reference |
 | CLM | [context-language-models](https://github.com/facebookresearch/context-language-models) | `648a48b2b2305624b58204288367026823911828` + packaged patch | CC BY-NC 4.0 |
-| SPELL | [spell](https://github.com/lukejoconnor/spell) | `29cc920158124747022a6e5bc607c59ffd1e89ff` + packaged changes | MIT |
-| ACM-Style | [agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) | `f06f90e728af8580a4515812425c1620144145a2` | MIT |
+| Spell | [spell](https://github.com/lukejoconnor/spell) | `29cc920158124747022a6e5bc607c59ffd1e89ff` + packaged changes | MIT |
+| ACM | [agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) | `f06f90e728af8580a4515812425c1620144145a2` | MIT |
 | Context-Folding | [FoldAgent](https://github.com/sunnweiwei/FoldAgent) | `58a2d6964ecebe99940529eace50a0558901b8a5` | Apache-2.0 |
-| Self-Compacting | [selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT; retain NOTICE |
-| MEM1 | [MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` (inference-file/license reference) | MIT |
+| Self-Compact | [selfcompact](https://github.com/tianjianl/selfcompact) | `12958172dacb77e71883d189b40638f693cd20de` | MIT; retain NOTICE |
+| Mem1 | [MEM1](https://github.com/MIT-MI/MEM1) | `7571dccad9cbabc95ac7f46de4998e48a5472a19` (inference-file/license reference) | MIT |
 
 Keep component licenses and notices when redistributing. CLM's noncommercial terms apply to its fetched code and patch-derived implementation. Both memory-method directories include the shared SelfCompact dependency with its license and notice. First-party adapters use Apache-2.0; this does not change component restrictions.
 
@@ -39,10 +39,10 @@ Use separate environments where Harbor versions differ.
 
 - **SLA:** standard-library adapter with Advisor and Worker prompts.
 - **CLM:** Python `>=3.12,<3.14`, `harbor==0.16.1`, `litellm>=1.70,<2`, `tiktoken>=0.7`, `pyyaml>=6.0`. BCP retrieval uses packaged `self_context.engine.env_bcp`.
-- **SPELL:** install Clojure CLI and Java 21, then invoke `build_bundle.sh` to build Maven dependencies, AOT classes and a `jlink` runtime. Keep `upstream/data/pricing.edn` with the runtime resources and use the Maven pins in `upstream/deps.edn`. Supply the TB musl shim separately. JREs, JARs and built bundles are external assets.
+- **Spell:** install Clojure CLI and Java 21, then invoke `build_bundle.sh` to build Maven dependencies, AOT classes and a `jlink` runtime. Keep `upstream/data/pricing.edn` with the runtime resources and use the Maven pins in `upstream/deps.edn`. Supply the TB musl shim separately. JREs, JARs and built bundles are external assets.
 - **ACM:** the sandbox requires mini-swe-agent **2.4.6**, litellm **1.86.2**, openai **2.53.0**, pydantic **2.12.5**, and jinja2. Stage the two payload modules before importing the actor; the offline installer also needs its source/wheel assets.
 - **Context-Folding:** set `SELF_CONTEXT_FOLDAGENT_PATH` to the fetched FoldAgent checkout. Dependencies include `ray`, `tensordict`, `torch`, `transformers`, `numpy`, `omegaconf`, `aiohttp`, `httpx`, `pydantic`, `requests` and `unidiff==1.0.1`; consult upstream `requirements.txt` for ranges and resolve the full environment. Use `benchmarks/baselines/folding/run_bcp.py` for BCP, `benchmarks/baselines/folding/native_bridge_tb.py` for TB, and `benchmarks/baselines/folding/native_bridge_qc.py` for QC. Shared native CLI evidence handling lives in `benchmarks/baselines/context_policies/native_cli_evidence.py`.
-- **Self-Compacting / MEM1:** each directory includes its controller/bridge and shared policy dependencies. Runtime needs `httpx`, `transformers` and the selected tokenizer. Keep `official/selfcompact/evaluation/browsecomp.py` and `official/mem1_public/Mem1/inference/data_pipelines.py` in both roots: `run_bcp.py` reads them at runtime. The OpenClaw adapters require the build and patch checks described in [QwenClawBench](qwenclawbench.md).
+- **Self-Compact / Mem1:** each directory includes its controller/bridge and shared policy dependencies. Runtime needs `httpx`, `transformers` and the selected tokenizer. Keep `official/selfcompact/evaluation/browsecomp.py` and `official/mem1_public/Mem1/inference/data_pipelines.py` in both roots: `run_bcp.py` reads them at runtime. The OpenClaw adapters require the build and patch checks described in [QwenClawBench](qwenclawbench.md).
 
 ### Environment inputs
 
@@ -64,12 +64,12 @@ Supply credentials at runtime, outside source assets and generated job configs. 
 | Policy | Controls |
 |---|---|
 | SLA | One Worker lane, three trials per Advisor epoch. Advisor calls count toward usage. Evidence/result/report limits are 500/600 characters; task caps come from the harness. |
-| SPELL BCP | Depth 31 gives 30 chained calls; temperature 0, thinking off, window 131072. Legacy `--max-tokens` default is 4096; a run config can override it. |
-| SPELL native | Depth 100, shell timeout 600 seconds, output 32768, temperature 0.6, top-p 0.95, thinking on. |
+| Spell BCP | Depth 31 gives 30 chained calls; temperature 0, thinking off, window 131072. Legacy `--max-tokens` default is 4096; a run config can override it. |
+| Spell native | Depth 100, shell timeout 600 seconds, output 32768, temperature 0.6, top-p 0.95, thinking on. |
 | ACM BCP | `MAX_TURNS=30`, 30 external tools, auxiliary output cap 4096. Compression/retrieval calls contribute token usage under ACM's loop accounting. Native summarizer cap is also 4096. |
 | Context-Folding BCP | 36 total model calls including branch/return, 30 external tools, output 1024, temperature 0, seed 100, thinking off, window 131072. Uses the packaged `toy_example.txt` demonstration. |
 | Context-Folding native | 100 total calls including branches and auxiliary summaries, window 131072, output at most 32768; sampling comes from native requests. |
-| Self-Compacting / MEM1 | 100 total calls including probes, summaries and rejections; window 131072. BCP: 30 external tools, output 1024, thinking off. TB/QC: output 32768 and native request sampling. SelfCompact gates: minimum round 3, minimum context 40000 tokens, probe period 2. Summary requests share the output cap. MEM1 uses the initial prompt, latest response and newest tool observations; the adapter uses the configured actor model rather than a separate RL-trained checkpoint. |
+| Self-Compact / Mem1 | 100 total calls including probes, summaries and rejections; window 131072. BCP: 30 external tools, output 1024, thinking off. TB/QC: output 32768 and native request sampling. Self-Compact gates: minimum round 3, minimum context 40000 tokens, probe period 2. Summary requests share the output cap. Mem1 uses the initial prompt, latest response and newest tool observations; the adapter uses the configured actor model rather than a separate RL-trained checkpoint. |
 
 CLM's BCP and native settings are listed below. Keep method-specific limits separate when constructing jobs.
 

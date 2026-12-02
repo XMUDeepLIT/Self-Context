@@ -1,20 +1,19 @@
 # Component ablations
 
-Compare the full method with three controls using Qwen3.8-27B and seeds 0, 1,
-and 2 on each benchmark. All controls use the unified `self_context.engine`.
-There is no separate source overlay or alternate import path.
+Compare full **Self-Context** against the three Table 2 ablation variants using
+Qwen3.8-27B and seeds 0, 1, and 2 across all three benchmarks. All variants run
+through the unified `self_context.engine` via `ContextProfile`.
 
-| Arm | CLI method | Mode | `ContextProfile` |
+| Paper Table 2 Arm | CLI `--method` | Mode | `ContextProfile` |
 |---|---|---|---|
-| Self-Context | `self-context` | `self_context` | `SELF_CONTEXT` |
-| Without history management | `graph-only` | `self_context` | `GRAPH_ONLY` |
-| Without graph management | `fold-only` | `self_context` | `FOLD_ONLY` |
-| Without both modules | `flat-xml` | `flat_xml` | `FLAT_XML` |
+| `Self-Context` ($\mathcal{T} + \mathcal{G}$) | `self-context` | `self_context` | `SELF_CONTEXT` |
+| `w/o` $\mathcal{T}$ (without history management) | `graph-only` | `self_context` | `GRAPH_ONLY` |
+| `w/o` $\mathcal{G}$ (without graph management) | `fold-only` | `self_context` | `FOLD_ONLY` |
+| `w/o` $\mathcal{T}$ `and` $\mathcal{G}$ (XML `<commit>` control) | `flat-xml` | `flat_xml` | `FLAT_XML` |
 
-Graph-only keeps Add, Edit, Link and Remove, ignores Fold/Unfold effects and
-removes history-management instructions. Fold-only applies Fold/Unfold, ignores
-graph updates and omits graph state and graph-change feedback from model context.
-Flat-XML retains the structured action protocol without either management module.
+- **`w/o` $\mathcal{T}$ (`graph-only`):** retains working-graph operations (`add`, `edit`, `link`, `remove`), disables `fold` / `unfold` execution, and omits history-management prompt rules.
+- **`w/o` $\mathcal{G}$ (`fold-only`):** retains whole-turn `fold` / `unfold`, disables working-graph mutations, and omits serialized graph state from $c_t$.
+- **`w/o` $\mathcal{T}$ `and` $\mathcal{G}$ (`flat-xml`):** removes both management components while retaining the XML `<commit>` wrapper.
 
 ## Run controls
 
