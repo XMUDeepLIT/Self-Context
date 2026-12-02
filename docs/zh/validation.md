@@ -13,7 +13,7 @@ make check
 
 也可按需单独执行 `make format-check`、`make lint`、`make pylint` 与 `make test`，或运行 `make format` 自动格式化代码。项目采用 80 列行宽与 4 空格缩进的 Pyink；Ruff 检查 Google 风格文档字符串（对 pytest 测试函数启用文档字符串豁免）；Pylint 使用 `.pylintrc` 中的 Google 代码规范配置检查 `src/self_context` 与 `src/self_context/engine`。内置的上游第三方源码快照已在 `pyproject.toml` 中按精确路径排除在自研代码格式化与 Ruff 检查之外。
 
-离线测试全面覆盖工作图（$G_t$）操作、上下文组装重构、消息协议编解码器、模型后端、流式传输、轨迹录制、数据集处理、实验启动命令与结果聚合。开发环境已内置 Harbor 以支持原生 SDK 导入测试；所有离线测试均无需模型权重、GPU、虚拟机或在线模型/裁判服务。CLM 与 Spell 的生产运行依赖位于各自独立的原生虚拟环境中，详见[基线方法](baselines.md)。
+离线测试全面覆盖工作图 $G_t$ 操作、上下文组装重构、消息协议编解码器、模型后端、流式传输、轨迹录制、数据集处理、实验启动命令与结果聚合。开发环境已内置 Harbor 以支持原生 SDK 导入测试；所有离线测试均无需模型权重、GPU、虚拟机或在线模型/裁判服务。CLM 与 Spell 的生产运行依赖位于各自独立的原生虚拟环境中，详见[基线方法](baselines.md)。
 
 ## 发布合规扫描（Release Hygiene）
 

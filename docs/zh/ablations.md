@@ -6,14 +6,14 @@
 
 | 论文表 2 实验组 | CLI `--method` | 模式 | `ContextProfile` |
 |---|---|---|---|
-| `Self-Context`（$\mathcal{T} + \mathcal{G}$） | `self-context` | `self_context` | `SELF_CONTEXT` |
-| `w/o` $\mathcal{T}$（不含历史管理） | `graph-only` | `self_context` | `GRAPH_ONLY` |
-| `w/o` $\mathcal{G}$（不含图管理） | `fold-only` | `self_context` | `FOLD_ONLY` |
-| `w/o` $\mathcal{T}$ `and` $\mathcal{G}$（不含 $\mathcal{T}$ 与 $\mathcal{G}$，保留 XML `<commit>` 对照） | `flat-xml` | `flat_xml` | `FLAT_XML` |
+| `Self-Context` ($\mathcal{T} + \mathcal{G}$) | `self-context` | `self_context` | `SELF_CONTEXT` |
+| `w/o` $\mathcal{T}$ （不含历史管理） | `graph-only` | `self_context` | `GRAPH_ONLY` |
+| `w/o` $\mathcal{G}$ （不含图管理） | `fold-only` | `self_context` | `FOLD_ONLY` |
+| `w/o` $\mathcal{T}$ `and` $\mathcal{G}$ （不含 $\mathcal{T}$ 与 $\mathcal{G}$，保留 XML `<commit>` 对照） | `flat-xml` | `flat_xml` | `FLAT_XML` |
 
-- **`w/o` $\mathcal{T}$（`graph-only`，不含历史管理）：** 保留工作图（$G_t$）操作（`add`、`edit`、`link`、`remove`），禁用 `fold` / `unfold` 执行，并移除历史管理相关的提示词规则。
-- **`w/o` $\mathcal{G}$（`fold-only`，不含图管理）：** 保留整轮可逆折叠（`fold`）与按需无损展开（`unfold`），禁用工作图变更操作，且不在 $c_t$ 中拼入序列化的工作图状态。
-- **`w/o` $\mathcal{T}$ `and` $\mathcal{G}$（`flat-xml`，不含 $\mathcal{T}$ 与 $\mathcal{G}$）：** 同时移除历史管理与图管理两个核心组件，仅保留 XML `<commit>` 结构化包裹对照。
+- **`w/o`** $\mathcal{T}$ （`graph-only`，不含历史管理）：保留工作图 $G_t$ 操作（`add`、`edit`、`link`、`remove`），禁用 `fold` / `unfold` 执行，并移除历史管理相关的提示词规则。
+- **`w/o`** $\mathcal{G}$ （`fold-only`，不含图管理）：保留整轮可逆折叠（`fold`）与按需无损展开（`unfold`），禁用工作图变更操作，且不在 $c_t$ 中拼入序列化的工作图状态。
+- **`w/o`** $\mathcal{T}$ **`and`** $\mathcal{G}$ （`flat-xml`，不含 $\mathcal{T}$ 与 $\mathcal{G}$）：同时移除历史管理与图管理两个核心组件，仅保留 XML `<commit>` 结构化包裹对照。
 
 ## 运行控制
 

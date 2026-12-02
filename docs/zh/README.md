@@ -13,7 +13,7 @@
 
 ## 核心引擎与系统架构
 
-- [系统架构](architecture.md)：协议编解码器、模型后端、工作图（$G_t$）与历史管理（$\mathcal{T}$）的分层设计。
+- [系统架构](architecture.md)：协议编解码器、模型后端、工作图 $G_t$ 与历史管理 $\mathcal{T}$ 的分层设计。
 - [整轮折叠与展开（历史管理）](whole-turn-fold.md)：交互轮次 $(h_t, a_t, o_t)$ 整轮可逆折叠（`fold`）与按需无损展开（`unfold`）的协议与运行时语义。
 - [共享实现与模块边界](code-structure.md)：`self_context`、`harnesses` 与 `baselines` 之间的规范模块职责归属。
 - [扩展方向](extensions.md)：添加自定义上下文配置方案、运行框架或上游模型提供商。
@@ -35,7 +35,7 @@
 - [基线方法](baselines.md)：`Vanilla Harness`、`Mem1`、`Self-Compact`、`Context-Folding`、`ACM`、`CLM`、`SLA` 与 `Spell` 的环境准备与适配器说明。
 - [BrowseComp-Plus CLM](bcp-clm.md)：CLM 在 BrowseComp-Plus 上的分阶段检索技能挂载与预算门控。
 - [Spell 录制与取消机制](spell-retention.md)：Spell 的 JVM 响应同步、EDN 事件日志与取消清理流程。
-- [组件消融](ablations.md)：用于 `w/o` $\mathcal{T}$（`graph-only`）、`w/o` $\mathcal{G}$（`fold-only`）与 `w/o` $\mathcal{T}$ `and` $\mathcal{G}$（`flat-xml`）的 `ContextProfile` 开关。
+- [组件消融](ablations.md)：用于 `w/o` $\mathcal{T}$ （`graph-only`）、`w/o` $\mathcal{G}$ （`fold-only`）与 `w/o` $\mathcal{T}$ `and` $\mathcal{G}$ （`flat-xml`）的 `ContextProfile` 开关。
 
 ## 论文复现、实验结果与测试验证
 

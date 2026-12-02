@@ -8,7 +8,7 @@
 
 | 配置项 | 行为说明 |
 |---|---|
-| `SELF_CONTEXT_PROFILE=self_context` | 启用完整的模型自主图管理（$\mathcal{G}$）与历史管理（$\mathcal{T}$）策略。 |
+| `SELF_CONTEXT_PROFILE=self_context` | 启用完整的模型自主图管理 $\mathcal{G}$ 与历史管理 $\mathcal{T}$ 策略。 |
 | `SELF_CONTEXT_PROFILE=graph_only` | 仅启用图管理操作（`w/o` $\mathcal{T}$，不含历史管理）。 |
 | `SELF_CONTEXT_PROFILE=fold_only` | 仅启用整轮折叠/展开历史管理操作（`w/o` $\mathcal{G}$，不含图管理）。 |
 | `SELF_CONTEXT_CHECKPOINTS=1` | 启用 Self-Context 检查点持久化。 |

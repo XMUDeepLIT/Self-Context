@@ -4,9 +4,11 @@
 
 [English](README.md) | **简体中文**
 
-**让调用工具的大语言模型自主决定记住什么、折叠什么、展开什么。** Self-Context 是部署在冻结大语言模型（LLM）与其原生运行框架（harness）之间的图结构即插即用上下文自管理框架，通过结合**历史管理**（$\mathcal{T}$）与**图管理**（$\mathcal{G}$），无需重训模型权重或改动任务工具即可实现长程上下文自管理。
+**让调用工具的大语言模型自主决定记住什么、折叠什么、展开什么。** Self-Context 是部署在冻结大语言模型（LLM）与其原生运行框架（harness）之间的图结构即插即用上下文自管理框架，通过结合**历史管理** $\mathcal{T}$ 与**图管理** $\mathcal{G}$，无需重训模型权重或改动任务工具即可实现长程上下文自管理。
 
 [论文](https://arxiv.org/abs/2612.01681) · [HF Paper](https://huggingface.co/papers/2612.01681) · [项目主页](https://self-context.github.io/) · [快速开始](#快速开始) · [工作原理](#工作原理) · [实验结果](#实验结果) · [接入自定义智能体](#接入自定义智能体) · [复现论文实验](#复现论文实验) · [代码结构导览](#代码结构导览) · [致谢与归属](#致谢与第三方归属说明) · [完整文档](docs/zh/README.md)
+
+[![Self-Context 15 秒基准性能总览动画](https://self-context.github.io/static/media/showcase_zh.gif)](https://self-context.github.io/static/media/showcase_zh.mp4)
 
 ## 快速开始
 
@@ -30,7 +32,7 @@ Answer: The River Alder runs through Larkspur, Mira Vale's birthplace.
 
 ## 工作原理
 
-长程智能体面临两大核心上下文瓶颈：直接累积历史（`Vanilla Harness`，原生基线）带来的**累积上下文噪声**（accumulating context noise），以及外部摘要器覆盖后续轮次仍需回看的原始线索所导致的**不可逆上下文压缩**（irreversible context compaction）。Self-Context 将上下文整理权直接交给行动模型本身，在每一轮组装下一轮面向模型的上下文 $c_t = F_t \oplus G_t$：
+长程智能体面临两大核心上下文瓶颈：直接累积历史（`Vanilla Harness`，原生基线）带来的**累积上下文噪声**（accumulating context noise），以及外部摘要器覆盖后续轮次仍需回看的原始线索所导致的**不可逆上下文压缩**（irreversible context compaction）。Self-Context 将上下文整理权直接交给行动模型本身，通过结合历史管理 $\mathcal{T}$ 与图管理 $\mathcal{G}$，无需重训模型权重或改动任务工具即可在每一轮组装下一轮面向模型的上下文 $c_t = F_t \oplus G_t$：
 
 ```text
   Agent Harness (OpenAI / Anthropic SDK, unchanged tools & verifiers)
@@ -46,8 +48,8 @@ Answer: The River Alder runs through Larkspur, Mira Vale's birthplace.
   Upstream LLM (vLLM / SGLang / OpenAI / Anthropic)
 ```
 
-- **可编辑工作图（$G_t = \mathcal{G}(G_{t-1}, u_t^{\mathcal{G}})$）：** 通过 `add`、`edit`、`link` 与 `remove` 维护 `goal`、`subgoal`、`finding`、`hypothesis`、`plan` 与 `answer` 节点（在记录的 255,208 次操作中，删除与新增之比达 `0.88×`）。
-- **关键历史（$F_t = \mathcal{T}(H_t, U_t)$）：** 支持整轮可逆折叠（`fold`）与按需无损展开（`unfold`），将完整交互轮次 $(h_i, a_i, o_i)$——包括助手文本、保留的推理内容、工具调用及配对的工具返回结果——折叠为简短的助手摘要说明，同时完整保留原生历史 $H_t$，以便 `unfold` 按需无损恢复任意原始轮次。
+- **可编辑工作图** ($`G_t = \mathcal{G}(G_{t-1}, u_t^{\mathcal{G}})`$)：通过 `add`、`edit`、`link` 与 `remove` 维护 `goal`、`subgoal`、`finding`、`hypothesis`、`plan` 与 `answer` 节点（在记录的 255,208 次操作中，删除与新增之比达 `0.88×`）。
+- **关键历史** ($`F_t = \mathcal{T}(H_t, U_t)`$)：支持整轮可逆折叠（`fold`）与按需无损展开（`unfold`），将完整交互轮次 $(h_i, a_i, o_i)$——包括助手文本、保留的推理内容、工具调用及配对的工具返回结果——折叠为简短的助手摘要说明，同时完整保留原生历史 $H_t$，以便 `unfold` 按需无损恢复任意原始轮次。
 
 原生运行框架照常执行任务工具；网关在向外返回响应前剥离 `<graph>` 块，并在构造下一轮输入前更新 $F_t$ 与 $G_t$。
 

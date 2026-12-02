@@ -8,6 +8,8 @@
 
 [Paper](https://arxiv.org/abs/2612.01681) · [HF Paper](https://huggingface.co/papers/2612.01681) · [Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
 
+[![Self-Context 15s Benchmark Performance Overview](https://self-context.github.io/static/media/showcase_en.gif)](https://self-context.github.io/static/media/showcase_en.mp4)
+
 ## Quick start
 
 On Linux/POSIX with Git, Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/):
@@ -46,8 +48,8 @@ Long-horizon agents face two core context bottlenecks: **accumulating context no
   Upstream LLM (vLLM / SGLang / OpenAI / Anthropic)
 ```
 
-- **Editable working graph ($G_t = \mathcal{G}(G_{t-1}, u_t^{\mathcal{G}})$):** maintains `goal`, `subgoal`, `finding`, `hypothesis`, `plan`, and `answer` nodes via `add`, `edit`, `link`, and `remove` (`0.88×` remove-to-add ratio across 255,208 recorded operations).
-- **Critical history ($F_t = \mathcal{T}(H_t, U_t)$):** folds a complete interaction turn $(h_i, a_i, o_i)$—assistant content, retained reasoning, tool calls, and paired tool results—into a concise assistant summary note while preserving native history $H_t$ so `unfold` can restore any raw turn losslessly on demand.
+- **Editable working graph** ($`G_t = \mathcal{G}(G_{t-1}, u_t^{\mathcal{G}})`$): maintains `goal`, `subgoal`, `finding`, `hypothesis`, `plan`, and `answer` nodes via `add`, `edit`, `link`, and `remove` (`0.88×` remove-to-add ratio across 255,208 recorded operations).
+- **Critical history** ($`F_t = \mathcal{T}(H_t, U_t)`$): folds a complete interaction turn $(h_i, a_i, o_i)$—assistant content, retained reasoning, tool calls, and paired tool results—into a concise assistant summary note while preserving native history $H_t$ so `unfold` can restore any raw turn losslessly on demand.
 
 The harness executes native task tools unchanged; the gateway strips `<graph>` blocks from outbound responses and updates $F_t$ and $G_t$ before constructing the next input.
 
