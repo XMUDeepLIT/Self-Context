@@ -1,4 +1,11 @@
-"""Convert wire requests and responses to internal proxy types."""
+"""Normalize OpenAI and Anthropic wire payloads to internal proxy types.
+
+Provides lossless inbound adapters (``parse_openai_request``,
+``parse_anthropic_request``, ``conversation_from``) and outbound serializers
+(``build_openai_response``, ``commit_to_tool_call``, ``strip_protocol``) so the
+turn engine operates on a single ``ProxyRequest`` / ``Commit`` representation
+regardless of which SDK or tool format the agent harness speaks.
+"""
 
 from __future__ import annotations
 

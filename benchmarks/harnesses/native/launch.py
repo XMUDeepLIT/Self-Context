@@ -18,7 +18,8 @@ AGENTS = {
 }
 
 
-def _mini_config(path: Path) -> dict:
+def load_mini_swe_config(path: Path) -> dict:
+    """Load and validate a credential-free mini-SWE-agent YAML profile."""
     # YAML and native assets are required only for native job assembly.
     # pylint: disable-next=import-outside-toplevel
     import yaml
@@ -62,6 +63,10 @@ def _mini_config(path: Path) -> dict:
     chat = body.setdefault("chat_template_kwargs", {})
     chat.setdefault("enable_thinking", True)
     return config
+
+
+# pylint: disable-next=invalid-name
+_mini_config = load_mini_swe_config
 
 
 def build_installed_job(
@@ -170,7 +175,7 @@ def build_installed_job(
                 "ACM needs its YAML and full native controller payload"
             )
         digest_tree(Path(policy_payload))
-        kwargs = {"config": _mini_config(Path(method_config))}
+        kwargs = {"config": load_mini_swe_config(Path(method_config))}
         env.update(
             NATIVE_POLICY_PAYLOAD=str(Path(policy_payload).resolve()),
             NATIVE_MINISWE_SOURCE=str(

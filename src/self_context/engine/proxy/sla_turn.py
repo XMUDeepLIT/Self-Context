@@ -1,4 +1,9 @@
-"""Sla turn: extracted engine implementation."""
+"""Stateless Language Agent (SLA) baseline turn handler (`mode == "sla"`).
+
+Adapts the external SLA advisor-and-worker pattern inside the same gateway
+boundary used by Self-Context so both methods share identical harness wire
+protocols, session tracking, and delivery guards during evaluation.
+"""
 
 from __future__ import annotations
 
@@ -13,11 +18,11 @@ from .adapters import (
     openai_messages_for_passthrough,
 )
 from .delivery import cap_message, guarded_chat
-from .native import _units
+from .native import split_turn_units
 from .ptypes import TurnResult
 from .settings import current_settings
-from .turn_helpers import _account_all_calls, _gen_extra
-from .turn_record import _finish
+from .turn_helpers import accumulate_turn_usage, generation_extras
+from .turn_record import finalize_turn
 
 
 def _load_sla():
@@ -42,9 +47,9 @@ def _load_sla():
 _SLA_BY_DIRECTORY: dict[str, object] = {}
 
 
-async def _sla_turn(
+async def run_sla_turn(
     req, session, match, upstream, store, recorder, t0, bodies, raws
-):
+) -> TurnResult:
     """Run a stateless SLA advisor and worker over harness history."""
     directory = current_settings().runtime.baseline_directory
     if directory not in _SLA_BY_DIRECTORY:
@@ -52,20 +57,27 @@ async def _sla_turn(
     adapter = _SLA_BY_DIRECTORY[directory]
 
     base = openai_messages_for_passthrough(req)
-    head, turns = _units(base)
+    head, turns = split_turn_units(base)
     first = 1 if turns and turns[0][0].get("role") == "assistant" else 0
-    done = sum(1 for t in turns if t and t[0].get("role") == "assistant")
+    done = sum(
+        1 for turn in turns if turn and turn[0].get("role") == "assistant"
+    )
     if (
         session.sla_plan is None
         or done - session.sla_epoch_trials >= adapter.TRIALS_PER_EPOCH
     ):
         task = (
             next(
-                (m.get("content") for m in head if m.get("role") == "user"), ""
+                (
+                    msg.get("content")
+                    for msg in head
+                    if msg.get("role") == "user"
+                ),
+                "",
             )
             or ""
         )
-        adv = await upstream.chat(
+        advisor_reply = await upstream.chat(
             adapter.advisor_messages(
                 task if isinstance(task, str) else str(task),
                 turns,
@@ -76,16 +88,16 @@ async def _sla_turn(
             model=None,
             max_tokens=1500,
             temperature=req.temperature,
-            extra=_gen_extra(req),
+            extra=generation_extras(req),
         )
         session.n_advisor_calls += 1
-        session.sla_plan = adapter.parse_advisor(adv.text or "")
+        session.sla_plan = adapter.parse_advisor(advisor_reply.text or "")
         session.sla_epoch_turn_idx, session.sla_epoch_trials = len(turns), done
     session.sla_regimes[done + 1] = session.sla_plan.get("regime", "unassigned")
     messages = adapter.worker_messages(
         head, turns, session.sla_epoch_turn_idx, session.sla_plan
     )
-    reply, probs = await guarded_chat(
+    reply, problems = await guarded_chat(
         upstream,
         messages,
         req,
@@ -93,21 +105,23 @@ async def _sla_turn(
         max_tokens=req.max_tokens,
         temperature=req.temperature,
         stop=req.stop or None,
-        extra=_gen_extra(req),
+        extra=generation_extras(req),
         tools=req.oai_tools or None,
         tool_choice=req.tool_choice,
     )
     if isinstance(reply.raw, dict) and reply.raw.get("choices"):
-        ch = reply.raw["choices"][0]
-        if cap_message(ch.setdefault("message", {}), ch, req.max_tokens):
-            probs.append("capped")
-            m0 = ch["message"]
+        choice = reply.raw["choices"][0]
+        if cap_message(
+            choice.setdefault("message", {}), choice, req.max_tokens
+        ):
+            problems.append("capped")
+            first_msg = choice["message"]
             reply.text, reply.tool_calls = (
-                m0.get("content") or "",
-                list(m0.get("tool_calls") or []),
+                first_msg.get("content") or "",
+                list(first_msg.get("tool_calls") or []),
             )
     raw = copy.deepcopy(reply.raw) if isinstance(reply.raw, dict) else None
-    _account_all_calls(reply, raw, raws)
+    accumulate_turn_usage(reply, raw, raws)
     result = TurnResult(
         commit=commit_from_upstream_calls(reply),
         reply=reply,
@@ -117,8 +131,13 @@ async def _sla_turn(
         n_ops=0,
         rewritten_messages=messages,
     )
-    result.delivery = probs
+    result.delivery = problems
     result.raw_openai = raw
     result.upstream_bodies, result.upstream_raws = bodies, raws
-    _finish(req, store, session, recorder, result, t0)
+    finalize_turn(req, store, session, recorder, result, t0)
     return result
+
+
+# Backward-compatible alias retained for test_module_boundaries ownership check.
+# pylint: disable-next=invalid-name
+_sla_turn = run_sla_turn

@@ -1,20 +1,18 @@
-"""Configured model window discovery."""
+"""Model context-window discovery and per-endpoint caching."""
 
 from __future__ import annotations
 
 import httpx
 
 from .settings import current_settings
-from .turn_helpers import _LOGGER
+from .turn_helpers import PROXY_LOGGER
 
 _WINDOW = None
-
-
 _MODEL_WINDOWS: dict[str, int] = {}
 
 
-def _model_window() -> int:
-    """Return the configured context window or discover it per upstream URL."""
+def model_context_window() -> int:
+    """Return the configured context window or discover `max_model_len` once."""
     runtime = current_settings().runtime
     if runtime.model_window:
         return runtime.model_window
@@ -28,12 +26,15 @@ def _model_window() -> int:
             ).json()
             model = (response.get("data") or [{}])[0]
             _MODEL_WINDOWS[base_url] = int(model.get("max_model_len") or 0)
-        # Optional counting, discovery, and trace failures retain their
-        # fallback.
+        # Optional counting, discovery, and trace failures keep their fallback.
         # pylint: disable-next=broad-exception-caught
-        except Exception:  # noqa: BLE001 - optional counting/trace fallback
-            _LOGGER.debug(
+        except Exception:  # noqa: BLE001
+            PROXY_LOGGER.debug(
                 "Model context-window discovery failed", exc_info=True
             )
             _MODEL_WINDOWS[base_url] = 0
     return _MODEL_WINDOWS[base_url]
+
+
+# pylint: disable-next=invalid-name
+_model_window = model_context_window

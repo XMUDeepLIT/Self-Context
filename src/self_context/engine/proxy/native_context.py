@@ -1,16 +1,29 @@
-"""Native context: extracted engine implementation."""
+"""Synthesize the effective model context ``c_t = F_t (+) G_t`` each turn.
+
+Given the harness's raw conversation ``H_t``, the session's ``Graph``, and the
+model's active fold set, ``build_native`` constructs the upstream message list:
+
+1. Re-attaches any previously stripped ``<graph>`` blocks to assistant turns.
+2. Replaces folded turns ``i in folded`` with one-message summary notes ``F_t``.
+3. Applies physical-window or character-budget shedding only when ``F_t`` nears
+   the safety limit, emitting one-line action stubs for dropped prefix turns.
+4. Appends the static protocol to the system message (preserving prefix KV
+   caching) and appends a trailing user status block containing the serialized
+   working graph ``G_t``, turn directory, live context telemetry, and any
+   validation errors or checkpoint cues.
+"""
 
 from __future__ import annotations
 
 from ..graph import Graph
 from ..serialize import serialize_errors, serialize_graph2
 from .native_history import (
-    _size,
-    _step_index,
-    _turn_stub,
-    _units,
     fold_turn,
+    format_turn_stub,
     restore_originals,
+    serialized_size,
+    split_turn_units,
+    step_turn_indices,
 )
 from .native_prompts import (
     CHECKPOINT_EVERY,
@@ -28,7 +41,6 @@ WINDOW_SAFETY = (
     0.95  # self mode: drop oldest turns only above this share of the window
 )
 
-
 WINDOW_TARGET = 0.85  # ... and then down to this share
 
 
@@ -43,38 +55,40 @@ def build_native(
     event_checkpoint: bool = False,
     self_info: dict | None = None,
 ) -> tuple[list[dict], int]:
-    """Upstream messages for self_context. Returns (messages, n_turns_shed)."""
+    """Build upstream messages for ``self_context``: ``(messages, n_shed)``."""
     if originals:
         messages = restore_originals(messages, originals)
-    head, turns = _units(messages)
+    head, turns = split_turn_units(messages)
     first = 1 if turns and turns[0][0].get("role") == "assistant" else 0
     folded = folded or set()
     if folded:
         notes = notes or {}
         turns = [
-            [fold_turn(t, first + i, notes.get(first + i, ""))]
-            if first + i in folded
-            else t
-            for i, t in enumerate(turns)
+            [fold_turn(turn, first + idx, notes.get(first + idx, ""))]
+            if first + idx in folded
+            else turn
+            for idx, turn in enumerate(turns)
         ]
-    index = _step_index(turns, first, folded)
+    index = step_turn_indices(turns, first, folded)
     graph_text = (
         serialize_graph2(graph) if current_settings().graph_enabled else ""
     )
     kept, n_shed = turns, 0
     shed_warning = ""
-    si = self_info or {}
+    telemetry = self_info or {}
     if current_settings().self_managed_context:
         budget = 0
-        win, ctx = si.get("window") or 0, si.get("ctx_tokens") or 0
-        last_chars, reserve = si.get("last_chars") or 0, si.get("reserve") or 0
+        win = telemetry.get("window") or 0
+        ctx = telemetry.get("ctx_tokens") or 0
+        last_chars = telemetry.get("last_chars") or 0
+        reserve = telemetry.get("reserve") or 0
         if win and ctx and last_chars:
             per_char = ctx / last_chars
             # Floor the token-per-character estimate at the last unshed
             # request's ratio.
-            per_char = max(per_char, si.get("floor_per_char") or 0.0)
+            per_char = max(per_char, telemetry.get("floor_per_char") or 0.0)
             fixed = (
-                _size(head)
+                serialized_size(head)
                 + len(protocol_text())
                 + len(graph_text)
                 + len(index)
@@ -85,7 +99,9 @@ def build_native(
                 turn_messages = [
                     message for turn in selected_turns for message in turn
                 ]
-                return (fixed + _size(turn_messages)) * per_char + reserve
+                return (
+                    fixed + serialized_size(turn_messages)
+                ) * per_char + reserve
 
             if estimate_context_tokens(kept) > WINDOW_SAFETY * win:
                 while (
@@ -98,14 +114,14 @@ def build_native(
         room = max(0, budget - len(graph_text))
         while (
             kept
-            and _size([m for t in kept for m in t]) > room
+            and serialized_size([msg for turn in kept for msg in turn]) > room
             and len(kept) > 1
         ):
             kept = kept[1:]
         n_shed = len(turns) - len(kept)
         # Warn before context shedding so the model can record or fold needed
         # information.
-        used = _size([m for t in kept for m in t])
+        used = serialized_size([msg for turn in kept for msg in turn])
         if (
             current_settings().warn_before_shedding
             and room
@@ -113,18 +129,18 @@ def build_native(
             and len(kept) > 1
         ):
             nxt, acc = [], used
-            for i, t in enumerate(kept[:-1]):
+            for idx, turn in enumerate(kept[:-1]):
                 if acc <= SHED_WARN_AT * room * 0.85:
                     break
-                nxt.append(first + n_shed + i)
-                acc -= _size(t)
+                nxt.append(first + n_shed + idx)
+                acc -= serialized_size(turn)
             if nxt:
                 rng = f"t{nxt[0]}" + (f"-t{nxt[-1]}" if len(nxt) > 1 else "")
                 shed_warning = SHED_WARNING.format(
                     pct=int(100 * used / room), rng=rng
                 )
 
-    out = [dict(m) for m in head]
+    out = [dict(msg) for msg in head]
     # Static protocol on the system prompt: identical every turn, so the prefix
     # caches.
     if out and out[0].get("role") == "system":
@@ -133,7 +149,8 @@ def build_native(
         out.insert(0, {"role": "system", "content": protocol_text().strip()})
     if n_shed:
         stubs = "\n".join(
-            _turn_stub(t, i + 1) for i, t in enumerate(turns[:n_shed])
+            format_turn_stub(turn, idx + 1)
+            for idx, turn in enumerate(turns[:n_shed])
         )
         out.append(
             {
@@ -143,8 +160,8 @@ def build_native(
                 f"limit; their results are gone. The actions were:\n{stubs}]",
             }
         )
-    for t in kept:
-        out.extend(t)
+    for turn in kept:
+        out.extend(turn)
     tail = (
         "Current working graph:\n" + graph_text
         if current_settings().graph_enabled
@@ -154,44 +171,49 @@ def build_native(
         tail += "\n\nTurns so far:\n" + index
     if shed_warning:
         tail += "\n\n" + shed_warning
-    turn = 1 + sum(1 for t in turns if t and t[0].get("role") == "assistant")
+    turn_number = 1 + sum(
+        1 for turn in turns if turn and turn[0].get("role") == "assistant"
+    )
     if current_settings().self_managed_context:
         facts = []
         if current_settings().node_guidance == NodeGuidance.OPTIONAL_FACTS:
-            facts.append(f"Turn {turn}.")
-        if si.get("window") and si.get("ctx_tokens"):
+            facts.append(f"Turn {turn_number}.")
+        if telemetry.get("window") and telemetry.get("ctx_tokens"):
             facts.append(
-                f"Context: about {si["ctx_tokens"]:,} tokens of the model's "
-                f"{si["window"]:,}-token window "
-                f"({100 * si["ctx_tokens"] / si["window"]:.0f}%)."
+                f"Context: about {telemetry["ctx_tokens"]:,} tokens of the "
+                f"model's {telemetry["window"]:,}-token window "
+                f"({100 * telemetry["ctx_tokens"] / telemetry["window"]:.0f}%)."
             )
         if (
             current_settings().graph_enabled
-            and si.get("since_graph_change") is not None
+            and telemetry.get("since_graph_change") is not None
         ):
             facts.append(
-                f"The graph last changed {si["since_graph_change"]} "
+                f"The graph last changed {telemetry["since_graph_change"]} "
                 f"turn(s) ago."
             )
-        if si.get("repeat_of"):
+        if telemetry.get("repeat_of"):
             facts.append(
                 f"Your previous action was identical to "
-                f"turn {si["repeat_of"]}'s, "
+                f"turn {telemetry["repeat_of"]}'s, "
                 "so it returned the same result."
             )
-        if si.get("out_budget"):
+        if telemetry.get("out_budget"):
             facts.append(
                 f"Output tokens used on this task: "
-                f"{si.get("out_used", 0):,} of a "
-                f"{si["out_budget"]:,}-token budget."
+                f"{telemetry.get("out_used", 0):,} of a "
+                f"{telemetry["out_budget"]:,}-token budget."
             )
-        elif current_settings().report_output_usage and si.get("out_used"):
+        elif current_settings().report_output_usage and telemetry.get(
+            "out_used"
+        ):
             facts.append(
-                f"Output tokens used on this task so far: {si["out_used"]:,}."
+                "Output tokens used on this task so far: "
+                f"{telemetry["out_used"]:,}."
             )
-        for nid, n in (si.get("long_nodes") or [])[:3]:
+        for node_id, char_len in (telemetry.get("long_nodes") or [])[:3]:
             facts.append(
-                f"Node {nid} is {n} characters; a node "
+                f"Node {node_id} is {char_len} characters; a node "
                 f"holds one fact in one line."
             )
         if facts:
@@ -205,10 +227,10 @@ def build_native(
     elif current_settings().event_checkpoints:
         fire = event_checkpoint
     else:
-        fire = turn > 1 and (turn - 1) % CHECKPOINT_EVERY == 0
+        fire = turn_number > 1 and (turn_number - 1) % CHECKPOINT_EVERY == 0
     if fire and not current_settings().graph_enabled:
         tail += (
-            f"\n\nCheckpoint (turn {turn}): step "
+            f"\n\nCheckpoint (turn {turn_number}): step "
             f"back, review progress, and decide whether to continue or finish."
         )
     elif (
@@ -222,10 +244,10 @@ def build_native(
         and (current_settings().free_checkpoint_review)
         and (current_settings().self_managed_context)
     ):
-        tail += "\n\n" + FREE_CHECKPOINT_NOTE.format(turn=turn)
+        tail += "\n\n" + FREE_CHECKPOINT_NOTE.format(turn=turn_number)
     elif fire:
         tail += "\n\n" + CHECKPOINT_NOTE.format(
-            turn=turn,
+            turn=turn_number,
             lead_first=(
                 "Follow up any open lead first. "
                 if current_settings().follow_source_leads

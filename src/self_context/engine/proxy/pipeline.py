@@ -1,4 +1,14 @@
-"""Dispatch context-management turns and expose shared pipeline entry points."""
+"""Top-level turn dispatcher routing requests to the active context mode.
+
+``run_turn`` resolves (or creates) the persistent ``Session`` matching the
+incoming conversation prefix, wraps the upstream ``ChatClient`` so every HTTP
+attempt is recorded for audit traces, and dispatches to the selected mode:
+
+- ``"self_context"`` -> :func:`.native_turn.run_self_context_turn`
+- ``"passthrough"``  -> direct upstream chat with delivery guard
+- ``"sla"``          -> :func:`.sla_turn.run_sla_turn`
+- ``"window"`` / XML -> :func:`.xml_turn.xml_turn`
+"""
 
 from __future__ import annotations
 
@@ -11,19 +21,32 @@ from .adapters import (
     conversation_from,
     openai_messages_for_passthrough,
 )
-from .delivery import _guard_on, guarded_chat
-from .native_turn import _native_turn
+from .delivery import delivery_guard_enabled, guarded_chat
+from .native_turn import run_self_context_turn
 from .openai_turn import passthrough_openai
 from .ptypes import ProxyRequest, TurnResult, UpstreamReply
 from .record import Recorder
 from .session import SessionStore
-from .sla_turn import _sla_turn
-from .turn_helpers import OPS_TOKEN_ALLOWANCE, _account_all_calls, ctx_room
-from .turn_record import _finish, _full_record
+from .sla_turn import run_sla_turn
+from .turn_helpers import (
+    OPS_TOKEN_ALLOWANCE,
+    accumulate_turn_usage,
+    ctx_room,
+)
+from .turn_record import finalize_turn, write_full_trace
 from .upstream import ChatClient, UpstreamError
 from .xml_turn import xml_turn
 
-__all__ = ["_full_record", "passthrough_openai", "run_turn"]
+# Retain _full_record alias for physical-ownership tests.
+# pylint: disable-next=invalid-name
+_full_record = write_full_trace
+
+__all__ = [
+    "_full_record",
+    "passthrough_openai",
+    "run_turn",
+    "write_full_trace",
+]
 
 
 @dataclass
@@ -53,36 +76,33 @@ async def run_turn(
         None,
     }
 
-    async def chat(*a, **kw):  # record every upstream exchange for the trace
-        # Delivery guard: the harness's own budget (not internal fixed ones,
-        # e.g. SLA's
-        # advisor) becomes a large upstream budget; if the window cannot hold
-        # it, the room
-        # the server reports is used instead (never less than what the harness
-        # asked for).
-        want = kw.get("max_tokens")
-        if _guard_on() and want in harness_budgets:
-            kw["max_tokens"] = (
-                None  # upstream unlimited; the cap is applied on delivery
-            )
+    async def chat(*args, **kwargs):
+        """Record every upstream exchange and adapt output budgets to room."""
+        # Delivery guard: the harness's own budget (not internal fixed ones such
+        # as SLA's advisor) becomes uncapped upstream; if the remaining context
+        # window cannot hold an unlimited default, clamp to the room reported by
+        # the upstream server (never below what the harness asked for).
+        requested_max = kwargs.get("max_tokens")
+        if delivery_guard_enabled() and requested_max in harness_budgets:
+            kwargs["max_tokens"] = None
         try:
-            r = await original_chat(*a, **kw)
+            reply = await original_chat(*args, **kwargs)
         except UpstreamError as exc:
             room = ctx_room(str(exc))
             if not (
                 room is not None
-                and want
-                and (kw.get("max_tokens") or 1 << 30) > want
+                and requested_max
+                and (kwargs.get("max_tokens") or 1 << 30) > requested_max
             ):
                 raise
-            kw["max_tokens"] = max(want, room)
-            r = await original_chat(*a, **kw)
-        bodies.append(getattr(r, "request_body", None))
-        raws.append(getattr(r, "raw", None) or {"text": r.text})
-        return r
+            kwargs["max_tokens"] = max(requested_max, room)
+            reply = await original_chat(*args, **kwargs)
+        bodies.append(getattr(reply, "request_body", None))
+        raws.append(getattr(reply, "raw", None) or {"text": reply.text})
+        return reply
 
-    upstream = _TurnUpstream(chat)
-    tool_names = [t.name for t in req.tools]
+    tracked_upstream = _TurnUpstream(chat)
+    tool_names = [tool.name for tool in req.tools]
     session, match = store.resolve(
         req.messages,
         req.mode,
@@ -96,10 +116,10 @@ async def run_turn(
     conv = conversation_from(req)
     session.conversation = conv
 
-    # ------------------------------------------------------------- passthrough
+    # --- Passthrough ---
     if req.mode == "passthrough":
-        reply, probs = await guarded_chat(
-            upstream,
+        reply, problems = await guarded_chat(
+            tracked_upstream,
             openai_messages_for_passthrough(req),
             req,
             model=None,
@@ -118,30 +138,38 @@ async def run_turn(
             session_match=match,
             n_ops=0,
         )
-        result.delivery = probs
-        if probs:
-            _account_all_calls(reply, None, raws)
+        result.delivery = problems
+        if problems:
+            accumulate_turn_usage(reply, None, raws)
         result.upstream_bodies, result.upstream_raws = bodies, raws
-        _finish(req, store, session, recorder, result, t0)
+        finalize_turn(req, store, session, recorder, result, t0)
         return result
 
-    # ------------------------------------------------------------ sla baseline
+    # --- SLA Baseline ---
     if req.mode == "sla":
-        return await _sla_turn(
-            req, session, match, upstream, store, recorder, t0, bodies, raws
+        return await run_sla_turn(
+            req,
+            session,
+            match,
+            tracked_upstream,
+            store,
+            recorder,
+            t0,
+            bodies,
+            raws,
         )
 
-    # ---------------------------------------------------------- self_context
+    # --- Self-Context ---
     if req.mode == "self_context":
-        store.begin(session)  # not evicted while this request runs
+        store.begin(session)  # pin session against eviction while active
         try:
-            return await _native_turn(
+            return await run_self_context_turn(
                 req,
                 store,
                 session,
                 match,
                 conv,
-                upstream,
+                tracked_upstream,
                 recorder,
                 budget,
                 t0,
@@ -151,13 +179,14 @@ async def run_turn(
         finally:
             store.end(session)
 
+    # --- Flat XML / Window Ablations ---
     return await xml_turn(
         req,
         store,
         session,
         match,
         conv,
-        upstream,
+        tracked_upstream,
         recorder,
         budget,
         t0,

@@ -1,4 +1,11 @@
-"""Dispatch: extracted engine implementation."""
+"""Flat XML `<commit>ACTION</commit>` ablation turn handler.
+
+Implements the non-native XML baseline (`flat-xml` / `window` modes) where the
+gateway rewrites conversation history into a flat prompt, asks the model to
+emit ``<commit>ACTION</commit>``, repairs missing or malformed commits, and
+translates the committed payload back into the harness's expected tool call or
+plain-text ``Action:`` format.
+"""
 
 from __future__ import annotations
 
@@ -9,11 +16,15 @@ from .adapters import (
     salvage_native_action,
     strip_protocol,
 )
-from .delivery import _guard_on, _guard_tries
+from .delivery import delivery_guard_enabled, delivery_max_retries
 from .ptypes import Commit, TurnResult
 from .rewrite import ContextRewriter
-from .turn_helpers import _gen_extra, _require_tool_call, _split_reviews
-from .turn_record import _finish
+from .turn_helpers import (
+    generation_extras,
+    requires_tool_call,
+    split_review_ops,
+)
+from .turn_record import finalize_turn
 
 
 async def xml_turn(
@@ -28,7 +39,7 @@ async def xml_turn(
     t0,
     bodies,
     raws,
-):
+) -> TurnResult:
     """Run the flat XML action/repair path without native graph operations."""
     rewriter = ContextRewriter(req.mode, budget=budget)
     pinned = set(session.pinned_steps)
@@ -41,8 +52,6 @@ async def xml_turn(
         session.last_errors,
         pinned,
     )
-    # Reserve output room for graph operations in addition to the harness action
-    # budget.
     upstream_max = req.max_tokens
     reply = await upstream.chat(
         messages,
@@ -50,25 +59,23 @@ async def xml_turn(
         max_tokens=upstream_max,
         temperature=req.temperature,
         stop=["</commit>"],
-        extra=_gen_extra(req),
+        extra=generation_extras(req),
     )
     # `stop` strings are not returned; put the tag back so the parser sees a
-    # closed
-    # block. Some servers return a PREFIX of the stop string instead of nothing,
-    # which
-    # would otherwise produce "</commit</commit>" and leak markup into the
-    # action.
+    # closed block. Some servers return a prefix of the stop string instead of
+    # nothing, which would otherwise produce "</commit</commit>" and leak markup
+    # into the action.
     text = reply.text
     stripped = text.rstrip()
-    for n in range(len("</commit>"), 0, -1):
-        if stripped.endswith("</commit>"[:n]):
-            stripped = stripped[: len(stripped) - n]
+    for prefix_len in range(len("</commit>"), 0, -1):
+        if stripped.endswith("</commit>"[:prefix_len]):
+            stripped = stripped[: len(stripped) - prefix_len]
             break
     if "<commit>" in stripped and "</commit>" not in stripped:
         text = stripped + "</commit>"
 
-    ops = []
-    ops, reviews = _split_reviews(ops)
+    ops: list[dict] = []
+    ops, reviews = split_review_ops(ops)
     if reviews:
         session.pinned_steps = reviews
         session.n_reviews += len(reviews)
@@ -84,10 +91,8 @@ async def xml_turn(
         native_action = salvage_native_action(text)
         if native_action is not None:
             # The model answered in the harness's format. For a plain-text
-            # harness the
-            # whole reply is already something it can parse; for a tool harness
-            # the
-            # Action payload is restored like any commit.
+            # harness the whole reply is already parseable; for a tool harness
+            # the Action payload is restored like any commit.
             commit_text = (
                 strip_protocol(text) if not req.tools else native_action
             )
@@ -95,10 +100,9 @@ async def xml_turn(
     commit_text = commit_text or ""
     if req.tools and commit_text.strip() and not looks_like_call(commit_text):
         # Tools were declared but the model committed prose: a final answer,
-        # which a
-        # tool-calling harness receives as plain text (stop_reason end_turn).
+        # which a tool-calling harness receives as plain text.
         commit, err = Commit(text=strip_protocol(commit_text)), ""
-        if _require_tool_call():
+        if requires_tool_call():
             err = "prose_commit"
     elif req.tools:
         commit, err = commit_to_tool_call(commit_text, req.tools)
@@ -142,29 +146,29 @@ async def xml_turn(
             max_tokens=upstream_max,
             temperature=req.temperature,
             stop=["</commit>"],
-            extra=_gen_extra(req),
+            extra=generation_extras(req),
         )
-        rtext = (
+        repair_text = (
             reply.text
             if "</commit>" in reply.text
             else reply.text + "</commit>"
         )
-        ctext = (
-            parse_commit(rtext, strip_markup=False)
+        repaired_commit = (
+            parse_commit(repair_text, strip_markup=False)
             or salvage_native_action(reply.text)
             or strip_protocol(reply.text)
         )
-        if req.tools and looks_like_call(ctext):
-            commit, err2 = commit_to_tool_call(ctext, req.tools)
+        if req.tools and looks_like_call(repaired_commit):
+            commit, err2 = commit_to_tool_call(repaired_commit, req.tools)
         else:
-            commit, err2 = Commit(text=strip_protocol(ctext)), ""
+            commit, err2 = Commit(text=strip_protocol(repaired_commit)), ""
         if commit is None:
             commit = Commit(text=strip_protocol(reply.text))
             reason += f"; repair failed: {err2}"
 
         if (
-            _guard_on()
-            and _guard_tries() >= 2
+            delivery_guard_enabled()
+            and delivery_max_retries() >= 2
             and not commit.text.strip()
             and not commit.is_tool_call
         ):
@@ -184,31 +188,30 @@ async def xml_turn(
                 max_tokens=upstream_max,
                 temperature=req.temperature,
                 stop=["</commit>"],
-                extra=_gen_extra(req),
+                extra=generation_extras(req),
             )
-            rtext = (
+            repair_text = (
                 reply.text
                 if "</commit>" in reply.text
                 else reply.text + "</commit>"
             )
-            ctext = (
-                parse_commit(rtext, strip_markup=False)
+            repaired_commit = (
+                parse_commit(repair_text, strip_markup=False)
                 or salvage_native_action(reply.text)
                 or strip_protocol(reply.text)
             )
-            if req.tools and looks_like_call(ctext):
-                c3, _ = commit_to_tool_call(ctext, req.tools)
-                commit = c3 or Commit(text=strip_protocol(ctext))
+            if req.tools and looks_like_call(repaired_commit):
+                parsed_call, _ = commit_to_tool_call(repaired_commit, req.tools)
+                commit = parsed_call or Commit(
+                    text=strip_protocol(repaired_commit)
+                )
             else:
-                commit = Commit(text=strip_protocol(ctext))
+                commit = Commit(text=strip_protocol(repaired_commit))
             reason += "; empty after repair: asked again"
 
-    # A plain-text harness parses its own action line ("Action: ..."). The
-    # template
-    # was removed from the upstream prompt, so the reply is put back into it
-    # here:
-    # the harness gets the shape it asked for, whatever the upstream model
-    # wrote.
+    # A plain-text harness parses its own action line ("Action: ..."). Since the
+    # template was stripped from the upstream prompt, re-attach the action label
+    # so the harness receives the exact format it requested.
     if (
         not req.tools
         and not commit.is_tool_call
@@ -228,7 +231,7 @@ async def xml_turn(
         session_id=session.session_id,
         session_match=match,
         n_ops=len(ops),
-        op_errors=[f"{e.op}:{e.target}:{e.reason}" for e in errors],
+        op_errors=[f"{err.op}:{err.target}:{err.reason}" for err in errors],
         graph_stats=session.graph.stats() if session.graph.order else None,
         n_dropped=rewriter.n_dropped,
         n_reviewed=rewriter.n_reviewed,
@@ -242,5 +245,5 @@ async def xml_turn(
         salvaged=salvaged,
     )
     result.upstream_bodies, result.upstream_raws = bodies, raws
-    _finish(req, store, session, recorder, result, t0)
+    finalize_turn(req, store, session, recorder, result, t0)
     return result

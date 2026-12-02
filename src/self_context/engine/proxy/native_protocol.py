@@ -1,4 +1,11 @@
-"""Native protocol: extracted engine implementation."""
+"""Assemble static Self-Context system instructions for the active policy.
+
+``protocol_text()`` renders the deterministic instruction suffix appended to the
+system prompt. Keeping this suffix turn-invariant allows upstream inference
+servers (vLLM, SGLang, Anthropic, OpenAI) to reuse the system-prompt KV-cache
+prefix across turns while supporting controlled ablations (e.g., ``graph-only``,
+``fold-only``, ``concise_nodes``, and ``retain_disproved_nodes``).
+"""
 
 from __future__ import annotations
 
@@ -77,14 +84,16 @@ def terminal_actions() -> set[str]:
 
 def action_name(text: str | None, tool_calls: list | None = None) -> str:
     """Return the native tool name or the final ReAct action name."""
-    for c in tool_calls or []:
+    for call in tool_calls or []:
         name = (
-            (c.get("function") or {}).get("name") or c.get("name") or ""
+            (call.get("function") or {}).get("name") or call.get("name") or ""
         ).strip()
         if name:
             return name.lower()
-    m = re.findall(r"^\s*Action:\s*([A-Za-z_][\w-]*)", text or "", re.MULTILINE)
-    return m[-1].lower() if m else ""
+    matches = re.findall(
+        r"^\s*Action:\s*([A-Za-z_][\w-]*)", text or "", re.MULTILINE
+    )
+    return matches[-1].lower() if matches else ""
 
 
 def no_delete(ops: list[dict]) -> list[dict]:
@@ -92,21 +101,21 @@ def no_delete(ops: list[dict]) -> list[dict]:
     if not current_settings().retain_disproved_nodes:
         return ops
     return [
-        dict(o, op="edit", status="dead")
-        if (o.get("op") or "").lower() == "remove"
-        else o
-        for o in ops
+        dict(op, op="edit", status="dead")
+        if (op.get("op") or "").lower() == "remove"
+        else op
+        for op in ops
     ]
 
 
 def long_nodes(ops: list[dict]) -> list[tuple[str, int]]:
     """Return nodes written this turn that exceed NODE_MAX characters."""
     out = []
-    for o in ops:
-        if (o.get("op") or "").lower() in ("add", "edit", "upsert"):
-            n = len(" ".join((o.get("content") or "").split()))
-            if n > NODE_MAX and o.get("id"):
-                out.append((str(o["id"]), n))
+    for op in ops:
+        if (op.get("op") or "").lower() in ("add", "edit", "upsert"):
+            char_len = len(" ".join((op.get("content") or "").split()))
+            if char_len > NODE_MAX and op.get("id"):
+                out.append((str(op["id"]), char_len))
     return out
 
 

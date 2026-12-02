@@ -1,4 +1,12 @@
-"""Native graph and fold operation extraction and filtering."""
+"""Extract, deduplicate, and apply graph and fold operations per turn.
+
+Models usually write ``<graph>...</graph>`` XML blocks in message text, but tool
+-trained models occasionally emit undeclared ``graph``/``node``/``fold`` tool
+calls instead. This module normalizes both channels into a single ordered stream
+of operations, filters out echoed prompt examples in reasoning traces, updates
+the session's fold state, and strips synthetic graph tool calls before returning
+the remaining task tool calls to the native harness.
+"""
 
 from __future__ import annotations
 
@@ -10,10 +18,14 @@ from . import native
 from .native import fold_notes, no_delete, split_folds
 from .session import Session
 from .settings import current_settings
-from .turn_helpers import _split_reviews
+from .turn_helpers import split_review_ops
+
+_GRAPH_TOOL_NAMES = {"graph", "node", "fold", "unfold"}
+
+_EXAMPLE_SIGS: dict[bool, set[tuple]] = {}
 
 
-def _take_folds(session: Session, ops: list[dict]) -> list[dict]:
+def apply_fold_operations(session: Session, ops: list[dict]) -> list[dict]:
     """Apply permitted history operations and return permitted graph updates."""
     graph_ops, fold, unfold = split_folds(ops)
     if current_settings().folding_enabled:
@@ -23,36 +35,19 @@ def _take_folds(session: Session, ops: list[dict]) -> list[dict]:
     return graph_ops if current_settings().graph_enabled else []
 
 
-def _graph_call_ops(session, reply, declared=(), seen=None) -> list[dict]:
-    """Extract graph tool operations not already applied this turn."""
-    calls = _take_graph_calls(reply, declared)
-    if not calls:
-        return []
-    session.n_graph_tool_calls = getattr(
-        session, "n_graph_tool_calls", 0
-    ) + len(calls)
-    ops = [o for c in calls for o in parse_operations(c)]
-    if seen is not None:
-        ops = _fresh_ops(seen, ops)
-    return no_delete(_take_folds(session, _split_reviews(ops)[0]))
+def operation_signature(op: dict) -> tuple:
+    """Return a hashable canonical signature for per-turn deduplication."""
+    return tuple(
+        sorted((str(key), str(val)) for key, val in (op or {}).items())
+    )
 
 
-def _fresh_ops(seen: set, ops: list[dict]) -> list[dict]:
+def filter_fresh_operations(seen: set, ops: list[dict]) -> list[dict]:
     """Return operations not yet applied in this turn."""
-    return [o for o in ops if _op_sig(o) not in seen]
+    return [op for op in ops if operation_signature(op) not in seen]
 
 
-_GRAPH_TOOL_NAMES = {"graph", "node", "fold", "unfold"}
-
-
-_EXAMPLE_SIGS: dict[bool, set[tuple]] = {}
-
-
-def _op_sig(o: dict) -> tuple:
-    return tuple(sorted((str(k), str(v)) for k, v in (o or {}).items()))
-
-
-def _example_sigs() -> set[tuple]:
+def example_op_signatures() -> set[tuple]:
     """Collect examples from prompt values, independent of source formatting."""
     graph_enabled = current_settings().graph_enabled
     if graph_enabled not in _EXAMPLE_SIGS:
@@ -73,40 +68,41 @@ def _example_sigs() -> set[tuple]:
                 r"<node\b[^>]*/>|<node\b[^>]*>[^<]*</node>", template
             ):
                 for operation in parse_operations("<graph>" + tag + "</graph>"):
-                    signatures.add(_op_sig(operation))
+                    signatures.add(operation_signature(operation))
         _EXAMPLE_SIGS[graph_enabled] = signatures
     return _EXAMPLE_SIGS[graph_enabled]
 
 
-def _declared(req) -> set:
-    return {t.name for t in (getattr(req, "tools", None) or [])}
+def declared_tool_names(req) -> set:
+    """Return the set of tool names explicitly declared by the harness."""
+    return {tool.name for tool in (getattr(req, "tools", None) or [])}
 
 
 def _render_graph_arguments(value, operation: str | None) -> list[str]:
     """Render graph-call JSON using explicit call-local state."""
     texts: list[str] = []
 
-    def walk(v):
-        if isinstance(v, str):
-            texts.append(v)
-        elif isinstance(v, dict):
+    def walk(node_val):
+        if isinstance(node_val, str):
+            texts.append(node_val)
+        elif isinstance(node_val, dict):
             if (
-                "op" in v or operation
+                "op" in node_val or operation
             ):  # a node given as fields: render it as the protocol tag
-                v = dict(v)
-                if operation and "op" not in v:
-                    v["op"] = operation
+                item = dict(node_val)
+                if operation and "op" not in item:
+                    item["op"] = operation
 
                 body_text = (
-                    v.get("text")
-                    if v.get("text") is not None
-                    else v.get("content", "")
+                    item.get("text")
+                    if item.get("text") is not None
+                    else item.get("content", "")
                 )
                 texts.append(
                     "<node "
                     + " ".join(
-                        f'{k}="{str(x).replace(chr(34), chr(39))}"'
-                        for k, x in v.items()
+                        f'{k}="{str(v).replace(chr(34), chr(39))}"'
+                        for k, v in item.items()
                         if k not in ("text", "content")
                     )
                     + ">"
@@ -114,26 +110,26 @@ def _render_graph_arguments(value, operation: str | None) -> list[str]:
                     + "</node>"
                 )
             else:
-                for x in v.values():
-                    walk(x)
-        elif isinstance(v, list):
-            for x in v:
-                walk(x)
+                for child in node_val.values():
+                    walk(child)
+        elif isinstance(node_val, list):
+            for child in node_val:
+                walk(child)
 
     walk(value)
     return texts
 
 
-def _take_graph_calls(reply, declared=()) -> list[str]:
+def consume_graph_tool_calls(reply, declared=()) -> list[str]:
     """Consume graph tool calls and render their operation arguments."""
     calls = list(getattr(reply, "tool_calls", None) or [])
-    keep, taken = [], []
-    for c in calls:
-        fn = (c or {}).get("function") or {}
+    kept_calls, taken = [], []
+    for call in calls:
+        fn = (call or {}).get("function") or {}
         name = (fn.get("name") or "").strip()
-        # the model may put the whole tag in the name -- 'node op="add" id=
-        # "f1" ...', '<node', 'graph ...' -- so match on the name's first word
-        # too
+        # The model may place the whole tag inside the tool name -- e.g.
+        # 'node op="add" id="f1" ...', '<node', 'graph ...' -- so check the
+        # first token as well.
         head = (name.lstrip("<").split() or [""])[0].rstrip("/>").lower()
         if not (
             name.lower() == "graph"
@@ -145,7 +141,7 @@ def _take_graph_calls(reply, declared=()) -> list[str]:
                 )
             )
         ):
-            keep.append(c)
+            kept_calls.append(call)
             continue
         op_name = name.lower() if name.lower() in ("fold", "unfold") else None
         tag = name.lstrip("<").rstrip(">").rstrip("/").strip()
@@ -181,16 +177,44 @@ def _take_graph_calls(reply, declared=()) -> list[str]:
                 else f"<node {name_attrs}/>"
             )
         texts.extend(_render_graph_arguments(obj, op_name))
-        body = "\n".join(t for t in texts if t)
+        body = "\n".join(fragment for fragment in texts if fragment)
         taken.append(body if "<graph" in body else f"<graph>\n{body}\n</graph>")
     if taken:
-        reply.tool_calls = keep
+        reply.tool_calls = kept_calls
         raw = getattr(reply, "raw", None)
         if isinstance(raw, dict) and raw.get("choices"):
             msg = raw["choices"][0].setdefault("message", {})
-            if keep:
-                msg["tool_calls"] = keep
+            if kept_calls:
+                msg["tool_calls"] = kept_calls
             else:
                 msg.pop("tool_calls", None)
                 raw["choices"][0]["finish_reason"] = "stop"
     return taken
+
+
+def extract_graph_call_ops(
+    session, reply, declared=(), seen=None
+) -> list[dict]:
+    """Extract graph tool operations not already applied this turn."""
+    calls = consume_graph_tool_calls(reply, declared)
+    if not calls:
+        return []
+    session.n_graph_tool_calls = getattr(
+        session, "n_graph_tool_calls", 0
+    ) + len(calls)
+    ops = [op for call in calls for op in parse_operations(call)]
+    if seen is not None:
+        ops = filter_fresh_operations(seen, ops)
+    return no_delete(apply_fold_operations(session, split_review_ops(ops)[0]))
+
+
+# Backward-compatible aliases retained for internal callers and unit tests.
+# pylint: disable=invalid-name
+_take_folds = apply_fold_operations
+_graph_call_ops = extract_graph_call_ops
+_fresh_ops = filter_fresh_operations
+_op_sig = operation_signature
+_example_sigs = example_op_signatures
+_declared = declared_tool_names
+_take_graph_calls = consume_graph_tool_calls
+# pylint: enable=invalid-name

@@ -1,4 +1,13 @@
-"""Public assembly facade for native context management."""
+"""Public assembly facade for native Self-Context prompt & history helpers.
+
+This module re-exports the cohesive primitives implemented in:
+
+- :mod:`.native_context` (``build_native`` context synthesis)
+- :mod:`.native_history` (whole-turn partitioning, Fold/Unfold, original replay)
+- :mod:`.native_parser` (``<graph>`` block span detection and stripping)
+- :mod:`.native_protocol` (policy-driven static system-prompt protocol)
+- :mod:`.native_prompts` (immutable prompt templates and constants)
+"""
 
 from .native_context import WINDOW_SAFETY, WINDOW_TARGET, build_native
 from .native_history import (
@@ -9,11 +18,16 @@ from .native_history import (
     _turn_stub,
     _units,
     action_signature,
+    canonicalize_tool_args,
     find_repeat,
     fold_notes,
+    format_turn_stub,
     originals_key,
     restore_originals,
+    serialized_size,
     split_folds,
+    split_turn_units,
+    step_turn_indices,
 )
 from .native_parser import (
     _BARE_OP,
@@ -137,11 +151,13 @@ __all__ = [
     "action_name",
     "action_signature",
     "build_native",
+    "canonicalize_tool_args",
     "feat_free_review",
     "feat_nodelete",
     "feat_terse",
     "find_repeat",
     "fold_notes",
+    "format_turn_stub",
     "graph_block_text",
     "graph_spans",
     "long_nodes",
@@ -153,7 +169,10 @@ __all__ = [
     "protocol_text",
     "restore_originals",
     "self_mode",
+    "serialized_size",
     "split_folds",
+    "split_turn_units",
+    "step_turn_indices",
     "strip_graph_block",
     "terminal_actions",
 ]

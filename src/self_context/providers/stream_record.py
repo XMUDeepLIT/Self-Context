@@ -176,7 +176,9 @@ class StreamEvidence:
         # Import the full-record writer only when recording is enabled.
         # Avoid an engine/stream-evidence import cycle.
         # pylint: disable-next=import-outside-toplevel
-        from self_context.engine.proxy.pipeline import _full_record
+        from self_context.engine.proxy.pipeline import write_full_trace
 
         with use_settings(self.context_settings):
-            _full_record(req, session, self.result(req, session, match), row)
+            write_full_trace(
+                req, session, self.result(req, session, match), row
+            )

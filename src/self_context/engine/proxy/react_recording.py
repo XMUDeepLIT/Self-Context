@@ -16,8 +16,8 @@ import httpx
 from self_context.providers.full_journal import (
     REQUEST_CONTEXT,
     FullJournal,
-    _exception_fields,
     body_fields,
+    exception_fields,
 )
 from self_context.providers.trace import RecordingTransport, WireTrace
 from self_context.traces import read_jsonl
@@ -133,7 +133,7 @@ async def observed_tool_step(
     except BaseException as exc:
         observe(
             observer,
-            {"event": "tool_error", **fields, **_exception_fields(exc)},
+            {"event": "tool_error", **fields, **exception_fields(exc)},
         )
         raise
     append_result(result)

@@ -74,11 +74,11 @@ def build(
     else:
         # Import native harnesses after installing their resource paths.
         # pylint: disable-next=import-outside-toplevel
-        from harnesses.native.launch import _mini_config
+        from harnesses.native.launch import load_mini_swe_config
 
         base = profile_path.parent
         assets = profile["assets"]
-        generic = _mini_config(settings.native_method_config(site))
+        generic = load_mini_swe_config(settings.native_method_config(site))
         if generic["agent"].get("agent_class", "default") not in {
             "default",
             "minisweagent.agents.default.DefaultAgent",

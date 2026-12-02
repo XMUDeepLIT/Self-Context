@@ -32,7 +32,8 @@ def body_fields(body):
     return result
 
 
-def _exception_fields(exc):
+def exception_fields(exc):
+    """Return structured type, message, repr, and full traceback metadata."""
     return {
         "exception_type": (f"{type(exc).__module__}.{type(exc).__qualname__}"),
         "exception_message": str(exc),
@@ -41,6 +42,11 @@ def _exception_fields(exc):
             traceback.format_exception(type(exc), exc, exc.__traceback__)
         ),
     }
+
+
+# Backward-compatible alias retained for internal callers and unit tests.
+# pylint: disable-next=invalid-name
+_exception_fields = exception_fields
 
 
 class FullJournal:
@@ -143,7 +149,7 @@ class ASGIArchive:
         try:
             return await self.app(scope, tee_receive, tee_send)
         except BaseException as exc:
-            error = _exception_fields(exc)
+            error = exception_fields(exc)
             raise
         finally:
             try:

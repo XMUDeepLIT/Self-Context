@@ -1,4 +1,16 @@
-"""Match conversation prefixes and retain per-session graph state."""
+"""Match conversation prefixes and retain per-episode graph and fold state.
+
+Stateless HTTP agent harnesses resend their full message list ``H_t`` on every
+turn without an explicit session cookie. ``SessionStore.resolve`` recovers the
+continuity of an episode through a four-tier hierarchy:
+
+1. Explicit episode key (``X-Self-Context-Episode`` / ``X-Session-Id``).
+2. Explicit session hint (``X-Self-Context-Session``).
+3. Rolling SHA-256 prefix hash match against the registered
+   ``H_{t-1} + a_{t-1}`` message prefix (``strong`` match).
+4. Normalized ``(model, system[:512], tools, first_user)`` fallback identity
+   (``weak`` match) when a harness rewrites earlier messages in place.
+"""
 
 from __future__ import annotations
 

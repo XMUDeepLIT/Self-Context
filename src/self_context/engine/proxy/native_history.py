@@ -1,4 +1,17 @@
-"""Native history: extracted engine implementation."""
+"""Whole-turn history units, reversible Fold/Unfold, and original-reply replay.
+
+In Self-Context, the raw harness conversation ``H_t`` is partitioned into:
+
+- ``head``: initial ``system`` prompt(s) plus the opening ``user`` task prompt.
+- ``turns``: interaction units ``(h_i, a_i, o_i)``, each anchored by an
+  ``assistant`` message followed by its paired ``tool``/``user`` observations.
+
+``fold_turn`` replaces a complete turn unit with a single non-executable
+assistant summary note (verifying a strict 1-to-1 bijection between tool call
+IDs and tool result IDs so orphaned calls or results can never leak).
+``restore_originals`` re-attaches previously stripped ``<graph>`` blocks so
+the model sees its exact prior reasoning and operations on subsequent turns.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +23,9 @@ HISTORY_SCHEMA = "whole-turn-v1"
 ORIGINAL_MAX_CHARS = 100_000  # a stored original longer than this is a runaway
 
 
+# --- Whole-Turn Partitioning & Sizing ---
+
+
 def originals_key(
     content: str | None, tool_calls: list[dict] | None = None
 ) -> str:
@@ -17,51 +33,74 @@ def originals_key(
     key = (content or "").strip()
     if key or not tool_calls:
         return key
-    ids = [(c or {}).get("id") for c in tool_calls]
+    ids = [(call or {}).get("id") for call in tool_calls]
     if all(ids):
         return "\x00calls:" + ",".join(ids)
     return "\x00calls:" + (action_signature(None, tool_calls) or "")
 
 
-def _units(messages: list[dict]) -> tuple[list[dict], list[list[dict]]]:
-    """Split into (head, turns)."""
-    head, i = [], 0
-    while i < len(messages) and messages[i].get("role") == "system":
-        head.append(messages[i])
-        i += 1
-    if i < len(messages) and messages[i].get("role") == "user":
-        head.append(messages[i])
-        i += 1
+def split_turn_units(
+    messages: list[dict],
+) -> tuple[list[dict], list[list[dict]]]:
+    """Split a message sequence into ``(head, turns)``."""
+    head, idx = [], 0
+    while idx < len(messages) and messages[idx].get("role") == "system":
+        head.append(messages[idx])
+        idx += 1
+    if idx < len(messages) and messages[idx].get("role") == "user":
+        head.append(messages[idx])
+        idx += 1
     turns: list[list[dict]] = []
-    for m in messages[i:]:
-        if m.get("role") == "assistant" or not turns:
-            turns.append([m])
+    for msg in messages[idx:]:
+        if msg.get("role") == "assistant" or not turns:
+            turns.append([msg])
         else:
-            turns[-1].append(m)
+            turns[-1].append(msg)
     return head, turns
 
 
-def _size(msgs: list[dict]) -> int:
+def serialized_size(messages: list[dict]) -> int:
+    """Estimate serialized JSON character length of message contents & calls."""
     return sum(
-        len(json.dumps(m.get("content"), ensure_ascii=False))
-        + len(json.dumps(m.get("tool_calls") or "", ensure_ascii=False))
-        for m in msgs
+        len(json.dumps(msg.get("content"), ensure_ascii=False))
+        + len(json.dumps(msg.get("tool_calls") or "", ensure_ascii=False))
+        for msg in messages
     )
 
 
-def _turn_stub(turn: list[dict], n: int) -> str:
-    a = turn[0]
-    calls = a.get("tool_calls") or []
+def format_turn_stub(turn: list[dict], number: int) -> str:
+    """Render a one-line action preview for the turn index or shed summary."""
+    assistant_msg = turn[0]
+    calls = assistant_msg.get("tool_calls") or []
     if calls:
         fn = (calls[0] or {}).get("function") or {}
-        what = f"{fn.get("name", "")} {fn.get("arguments", "")}"
+        summary = f"{fn.get("name", "")} {fn.get("arguments", "")}"
     else:
-        what = (a.get("content") or "").strip().splitlines()[-1:] or [""]
-        what = what[0]
-    return f"turn {n}: {" ".join(str(what).split())[:110]}"
+        lines = (assistant_msg.get("content") or "").strip().splitlines()
+        summary = lines[-1] if lines else ""
+    return f"turn {number}: {" ".join(str(summary).split())[:110]}"
 
 
-def _canon_args(args) -> str:
+def step_turn_indices(
+    turns: list[list[dict]], first: int, folded: set[int]
+) -> str:
+    """Render the compact ``Turns so far`` directory appended to context."""
+    rows = []
+    for offset, turn in enumerate(turns):
+        turn_num = first + offset
+        if turn[0].get("role") != "assistant":
+            continue
+        preview = format_turn_stub(turn, turn_num).split(": ", 1)[-1][:90]
+        marker = " [folded]" if turn_num in folded else ""
+        rows.append(f"  t{turn_num}{marker}: {preview}")
+    return "\n".join(rows)
+
+
+# --- Action Canonicalization & Repeat Detection ---
+
+
+def canonicalize_tool_args(args) -> str:
+    """Normalize JSON or whitespace-separated tool arguments for comparison."""
     if isinstance(args, str):
         try:
             args = json.loads(args)
@@ -75,18 +114,21 @@ def action_signature(
 ) -> str | None:
     """Normalize the action the harness will execute, if any."""
     if tool_calls:
-        fns = [(c or {}).get("function") or {} for c in tool_calls]
+        functions = [(call or {}).get("function") or {} for call in tool_calls]
         return " | ".join(
-            f"{f.get("name", "")} {_canon_args(f.get("arguments", ""))}"
-            for f in fns
+            f"{fn.get("name", "")} "
+            f"{canonicalize_tool_args(fn.get("arguments", ""))}"
+            for fn in functions
         )
-    m = list(re.finditer(r"^\s*Action:\s*(.+)$", text or "", re.MULTILINE))
-    if not m:
+    matches = list(
+        re.finditer(r"^\s*Action:\s*(.+)$", text or "", re.MULTILINE)
+    )
+    if not matches:
         return None
-    sig = m[-1].group(1).strip()
+    sig = matches[-1].group(1).strip()
     head, _, rest = sig.partition(" ")
     return (
-        f"{head} {_canon_args(rest.strip())}"
+        f"{head} {canonicalize_tool_args(rest.strip())}"
         if rest.strip().startswith("{")
         else " ".join(sig.split())
     )
@@ -100,14 +142,19 @@ def find_repeat(messages: list[dict], sig: str | None) -> tuple[int, bool]:
     """
     if not sig:
         return 0, False
-    prev = [m for m in messages if m.get("role") == "assistant"]
-    for i in range(len(prev) - 1, -1, -1):
+    prev = [msg for msg in messages if msg.get("role") == "assistant"]
+    for idx in range(len(prev) - 1, -1, -1):
         if (
-            action_signature(prev[i].get("content"), prev[i].get("tool_calls"))
+            action_signature(
+                prev[idx].get("content"), prev[idx].get("tool_calls")
+            )
             == sig
         ):
-            return i + 1, i == len(prev) - 1
+            return idx + 1, idx == len(prev) - 1
     return 0, False
+
+
+# --- Fold / Unfold Extraction & Replacement ---
 
 
 def split_folds(ops: list[dict]) -> tuple[list[dict], set[int], set[int]]:
@@ -119,10 +166,10 @@ def split_folds(ops: list[dict]) -> tuple[list[dict], set[int], set[int]]:
             rest.append(op)
             continue
         raw = " ".join(
-            str(op.get(k) or "")
-            for k in ("turns", "turn", "step", "ref", "target", "id")
+            str(op.get(key) or "")
+            for key in ("turns", "turn", "step", "ref", "target", "id")
         )
-        nums = {int(t) for t in re.findall(r"\d+", raw)}
+        nums = {int(token) for token in re.findall(r"\d+", raw)}
         (fold if kind == "fold" else unfold).update(nums)
     return rest, fold, unfold
 
@@ -136,36 +183,24 @@ def fold_notes(ops: list[dict]) -> dict[int, str]:
         ).strip():
             continue
         raw = " ".join(
-            str(op.get(k) or "")
-            for k in ("turns", "turn", "step", "ref", "target", "id")
+            str(op.get(key) or "")
+            for key in ("turns", "turn", "step", "ref", "target", "id")
         )
-        for t in re.findall(r"\d+", raw):
-            out[int(t)] = " ".join(op["content"].split())[:400]
+        for token in re.findall(r"\d+", raw):
+            out[int(token)] = " ".join(op["content"].split())[:400]
     return out
-
-
-def _step_index(turns: list[list[dict]], first: int, folded: set[int]) -> str:
-    rows = []
-    for i, t in enumerate(turns):
-        k = first + i
-        a = t[0]
-        if a.get("role") != "assistant":
-            continue
-        what = _turn_stub(t, k).split(": ", 1)[-1][:90]
-        rows.append(f"  t{k}{" [folded]" if k in folded else ""}: {what}")
-    return "\n".join(rows)
 
 
 def restore_originals(messages: list[dict], originals: dict) -> list[dict]:
     """Restore the actor replies with their original graph blocks."""
     out = []
-    for m in messages:
-        if m.get("role") == "assistant":
+    for msg in messages:
+        if msg.get("role") == "assistant":
             # Ignore empty keys; replies without text are keyed by tool calls.
-            key = originals_key(m.get("content"), m.get("tool_calls"))
+            key = originals_key(msg.get("content"), msg.get("tool_calls"))
             if key and key in originals:
-                m = dict(m, content=originals[key])
-        out.append(m)
+                msg = dict(msg, content=originals[key])
+        out.append(msg)
     return out
 
 
@@ -177,7 +212,7 @@ def fold_turn(turn: list[dict], number: int, note: str = "") -> dict:
     """
     if not turn or turn[0].get("role") != "assistant":
         raise ValueError("Cannot Fold a non-assistant turn or task instruction")
-    if any(m.get("role") in {"system", "developer"} for m in turn):
+    if any(msg.get("role") in {"system", "developer"} for msg in turn):
         raise ValueError(
             "Cannot Fold a turn containing system or developer instructions"
         )
@@ -213,3 +248,13 @@ def fold_turn(turn: list[dict], number: int, note: str = "") -> dict:
             f'Restore with <node op="unfold" turns="{number}"/>.]'
         ),
     }
+
+
+# Backward-compatible aliases retained for internal callers and tests.
+# pylint: disable=invalid-name
+_units = split_turn_units
+_size = serialized_size
+_turn_stub = format_turn_stub
+_canon_args = canonicalize_tool_args
+_step_index = step_turn_indices
+# pylint: enable=invalid-name

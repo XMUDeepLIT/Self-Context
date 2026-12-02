@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from .full_journal import FullJournal, _exception_fields, body_fields
+from .full_journal import FullJournal, body_fields, exception_fields
 
 
 class WireTrace:
@@ -109,7 +109,7 @@ class RecordingTransport(httpx.AsyncBaseTransport):
                 exchange_id=exchange_id,
                 provider=self.protocol,
                 complete=False,
-                **_exception_fields(exc),
+                **exception_fields(exc),
             )
             raise
         self.trace.event(
@@ -141,7 +141,7 @@ class RecordingTransport(httpx.AsyncBaseTransport):
                 exchange_id=exchange_id,
                 provider=self.protocol,
                 complete=False,
-                **_exception_fields(exc),
+                **exception_fields(exc),
             )
             self.trace.write(
                 "provider-wire.jsonl", **row, error=type(exc).__name__
@@ -168,9 +168,7 @@ class RecordingTransport(httpx.AsyncBaseTransport):
                 complete=error is None,
                 error=error,
                 **(
-                    _exception_fields(exception)
-                    if exception is not None
-                    else {}
+                    exception_fields(exception) if exception is not None else {}
                 ),
                 capture_point="transport-http-entity-before-content-decoding",
                 content_encoding=response.headers.get("content-encoding"),

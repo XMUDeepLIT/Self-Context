@@ -1,4 +1,9 @@
-"""Translate OpenAI and Anthropic message protocols."""
+"""Wire-protocol codecs translating OpenAI and Anthropic payloads.
+
+Each ``MessageCodec`` converts wire JSON into a validated ``CanonicalRequest`` /
+``CanonicalResponse`` intermediate representation so an OpenAI harness can talk
+to an Anthropic backend (and vice versa) through the Self-Context gateway.
+"""
 
 from .anthropic import AnthropicCodec
 from .base import (

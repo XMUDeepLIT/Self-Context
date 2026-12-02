@@ -28,12 +28,26 @@ Answer: The River Alder runs through Larkspur, Mira Vale's birthplace.
 
 ## How it works
 
-An agent's history contains useful findings alongside stale plans, repeated commands, and long tool results. Ordinary compaction can make evidence hard to recover. Self-Context gives the model two controls:
+Conventional long-horizon harnesses either accumulate raw interaction logs until attention degrades (`Vanilla`), or trigger external summarization / sliding-window rules that overwrite evidence irreversibly. Self-Context instead exposes context curation as an **intrinsic, reversible control surface** for the frozen LLM itself—synthesizing an effective prompt $c_t = \mathcal{F}_t \oplus \mathcal{G}_t$ at every turn without changing model weights or benchmark verifiers:
 
-- **Working graph:** record findings, relate them to evidence, and revise them as the task progresses.
-- **Whole-turn Fold/Unfold:** fold the complete interaction turn $(h_t, a_t, o_t)$—including assistant content, retained reasoning, tool calls and paired results—into one non-executable assistant summary in the critical history. Unfold restores the original turn from native history without rerunning tools.
+```text
+  Agent Harness (OpenAI / Anthropic SDK, unchanged tools & verifiers)
+        │  raw trajectory H_t
+        ▼
+  ┌─────────────────────────────────────────────────────────────────┐
+  │  Self-Context Gateway  (c_t = F_t ⊕ G_t)                        │
+  │   • Working Graph G_t : <node op="add|edit|remove" .../>        │
+  │   • Whole-Turn Fold   : <node op="fold|unfold" turns="k"/>      │
+  └─────────────────────────────────────────────────────────────────┘
+        │  curated prompt c_t                ▲  <graph> ops + action
+        ▼                                    │
+  Upstream LLM (vLLM / SGLang / OpenAI / Anthropic)
+```
 
-The harness still executes the original task tools. The gateway applies the model's graph and history operations before building the next model input.
+- **Working graph ($\mathcal{G}_t$):** record verified findings, relate hypotheses to evidence, and prune obsolete plans as the task progresses (`0.88×` prune-to-add ratio across 255k operations).
+- **Whole-turn Fold/Unfold ($\mathcal{F}_t$):** fold a complete interaction unit $(h_i, a_i, o_i)$—including assistant content, retained reasoning, tool calls, and paired tool results—into one non-executable assistant summary note. `unfold` restores the exact raw turn from native history on demand without re-executing tools.
+
+The harness still executes the original task tools; the gateway strips `<graph>` blocks from the outbound reply and applies graph and fold updates before assembling $c_{t+1}$.
 
 ![Paper Figure 2: model, gateway, working graph, and native harness](docs/paper/method.png)
 
@@ -74,7 +88,29 @@ uv run --no-sync self-context-gateway \
   --port 8700 --log-dir outputs/gateway-openai
 ```
 
-Set your OpenAI client's base URL to `http://127.0.0.1:8700/v1`, or your Anthropic client's base URL to `http://127.0.0.1:8700`. Both harness formats can use either provider. See [Gateway](docs/gateway.md) for Anthropic upstream setup, separate provider and gateway credentials, recording, and session resume.
+Set your OpenAI client's base URL to `http://127.0.0.1:8700/v1`, or your Anthropic client's base URL to `http://127.0.0.1:8700`. Both harness formats can use either provider. You can also embed the working graph or ASGI gateway directly in Python:
+
+```python
+from self_context import GatewayConfig, Graph, create_app, serialize_graph
+
+# 1. Inspect or drive the working graph directly
+graph = Graph()
+graph.add("g", "Find Mira Vale's birthplace river", turn=0, type="goal")
+graph.add("f1", "Born in Larkspur (River Alder)", turn=1, type="fact", parents=["g"])
+print(serialize_graph(graph))
+
+# 2. Or mount the ASGI gateway in-process with explicit settings
+app = create_app(
+    GatewayConfig(
+        provider="openai",
+        base_url="http://127.0.0.1:8000/v1",
+        model="Qwen3.8-27B",
+        default_mode="self_context",
+    )
+)
+```
+
+See [Gateway](docs/gateway.md) for Anthropic upstream setup, separate provider and gateway credentials, recording, and session resume.
 
 ## Reproduce the paper
 

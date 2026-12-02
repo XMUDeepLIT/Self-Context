@@ -1,4 +1,21 @@
-"""Serve independent harness and provider protocols."""
+"""Drop-in FastAPI gateway decoupling agent harnesses from upstream providers.
+
+Any OpenAI (``/v1/chat/completions``) or Anthropic (``/v1/messages``) client can
+point its ``base_url`` at a ``create_app(GatewayConfig(...))`` instance without
+changing agent loop code or tool implementations:
+
+    Agent Harness (OpenAI or Anthropic wire)
+           │
+           ▼
+    [Self-Context Gateway]  ── SessionStore + Graph G_t + Fold set F_t
+           │
+           ▼
+    Model Provider (OpenAI-compatible vLLM/SGLang or Anthropic Messages API)
+
+Modes can be selected globally via ``GatewayConfig.default_mode``, per-request
+via ``X-Self-Context-Mode``, or via a ``+<mode>`` model suffix (e.g.,
+``Qwen3.8-27B+self_context`` or ``Qwen3.8-27B+passthrough``).
+"""
 
 from __future__ import annotations
 

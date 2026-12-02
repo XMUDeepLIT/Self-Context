@@ -1,4 +1,12 @@
-"""Turn record: extracted engine implementation."""
+"""Turn completion registration, JSONL diagnostics, and gzipped full traces.
+
+At the end of every proxy turn (`finalize_turn`), the proxy:
+1. Registers the exact harness-visible assistant message in `SessionStore` so
+   the next turn's message-prefix hash matches without drift.
+2. Appends a compact JSONL diagnostic row via `Recorder.turn(...)`.
+3. Optionally writes lossless request deltas, upstream payloads, and full graph
+   node state to a `.jsonl.gz` archive (`write_full_trace`).
+"""
 
 from __future__ import annotations
 
@@ -14,27 +22,29 @@ from .ptypes import ProxyRequest, TurnResult
 from .record import Recorder
 from .session import Session, SessionStore
 from .settings import current_settings
-from .turn_helpers import _LOGGER
+from .turn_helpers import PROXY_LOGGER
 
 
-def _trace_text(m: dict) -> str:
-    """Render message text and calls, retaining long heads and tails."""
-    c = m.get("content")
-    if not isinstance(c, str):
-        c = json.dumps(c, ensure_ascii=False) if c else ""
-    if m.get("tool_calls"):
-        c += ("\n" if c else "") + json.dumps(
-            m["tool_calls"], ensure_ascii=False
+def _trace_text(message: dict) -> str:
+    """Render message text and tool calls, truncating only the middle."""
+    content = message.get("content")
+    if not isinstance(content, str):
+        content = json.dumps(content, ensure_ascii=False) if content else ""
+    if message.get("tool_calls"):
+        content += ("\n" if content else "") + json.dumps(
+            message["tool_calls"], ensure_ascii=False
         )
-    return c if len(c) <= 8000 else c[:3000] + "\n[...]\n" + c[-5000:]
+    if len(content) <= 8000:
+        return content
+    return content[:3000] + "\n[...]\n" + content[-5000:]
 
 
-def _version() -> str:
-
+def proxy_version() -> str:
+    """Return the protocol trace schema version."""
     return PROXY_VERSION
 
 
-def _finish(
+def finalize_turn(
     req: ProxyRequest,
     store: SessionStore,
     session: Session,
@@ -43,10 +53,9 @@ def _finish(
     t0: float,
     assistant_override: dict | None = None,
 ) -> None:
-    # The assistant turn is registered exactly as the harness will store it. For
-    # verbatim passthrough that is the upstream message itself, raw argument
-    # strings
-    # and all; re-serialising it would hash differently from what comes back.
+    """Register session prefix state and persist turn-level diagnostics."""
+    # Register the assistant turn exactly as the harness will store it so
+    # next-turn prefix hashing matches verbatim.
     store.register(
         session,
         req.messages,
@@ -85,17 +94,14 @@ def _finish(
         "graph": result.graph_stats,
         "fell_back": result.fell_back,
         "body_edits": getattr(result, "body_edits", []),
-        "delivery_retries": getattr(result, "delivery", []),  # delivery guard
+        "delivery_retries": getattr(result, "delivery", []),
         "fallback_reason": result.fallback_reason,
         "salvaged": getattr(result, "salvaged", False),
-        # Count delivered action tokens separately from graph-operation tokens.
         "commit_chars": len(result.commit.text or ""),
         "reply_chars": len(result.reply.text or ""),
         "finish_reason": result.reply.finish_reason,
         "discarded_reply": result.discarded_reply[:4000],
         "discarded_finish": result.discarded_finish,
-        # Track reasoning output separately from protocol text found only in
-        # reasoning.
         "reasoning_present": bool(result.reply.reasoning),
         "reasoning_leak": bool(
             re.search(
@@ -107,7 +113,7 @@ def _finish(
         ),
         "prompt_tokens": result.reply.prompt_tokens,
         "upstream_calls": len(result.upstream_raws or []),
-        "n_verify": session.n_verify,  # pre-submit checks so far
+        "n_verify": session.n_verify,
         "n_repeats_blocked": session.n_repeats_blocked,
         "prefix_reuse_chars": (
             getattr(result, "prefix_reuse", None) or (None, None)
@@ -120,14 +126,14 @@ def _finish(
         "tool_name": ",".join(n for n, _ in result.commit.all_calls) or None,
         "upstream_reply": result.reply.text[:4000],
         "rewritten": [
-            {"role": m.get("role"), "content": _trace_text(m)}
-            for m in (result.rewritten_messages or [])
+            {"role": msg.get("role"), "content": _trace_text(msg)}
+            for msg in (result.rewritten_messages or [])
         ],
     }
     session.trace.append(
         {
-            k: row[k]
-            for k in (
+            key: row[key]
+            for key in (
                 "turn",
                 "n_ops",
                 "n_dropped",
@@ -139,51 +145,55 @@ def _finish(
         }
     )
     recorder.turn(row)
-    _full_record(req, session, result, row)
+    write_full_trace(req, session, result, row)
 
 
 _FULL_LOCK = threading.Lock()
 
 
-def _full_record(
+def write_full_trace(
     req: ProxyRequest, session: Session, result: TurnResult, row: dict
 ) -> None:
-    """Append request deltas, upstream exchanges, and graph state."""
+    """Append request deltas, upstream payloads, and full graph nodes."""
     path = current_settings().runtime.full_trace_path
     if not path:
         return
     try:
-        n0 = getattr(session, "_full_n_in", 0)
-        msgs = list(req.messages or [])
-        g = getattr(session, "graph", None)
+        prev_count = getattr(session, "_full_n_in", 0)
+        messages = list(req.messages or [])
+        graph = getattr(session, "graph", None)
         nodes = None
-        if g is not None and getattr(g, "nodes", None) is not None:
+        if graph is not None and getattr(graph, "nodes", None) is not None:
             nodes = {
-                nid: {
-                    "type": n.type,
-                    "parents": list(n.parents),
-                    "content": n.content,
-                    "status": n.status,
-                    "removed": n.removed,
-                    "v": n.v,
-                    "attrs": dict(n.attrs),
+                node_id: {
+                    "type": node.type,
+                    "parents": list(node.parents),
+                    "content": node.content,
+                    "status": node.status,
+                    "removed": node.removed,
+                    "v": node.v,
+                    "attrs": dict(node.attrs),
                 }
-                for nid, n in g.nodes.items()
+                for node_id, node in graph.nodes.items()
             }
-        rec = {
+        record = {
             "ts": row.get("ts"),
             "session_id": row.get("session_id"),
             "turn": row.get("turn"),
             "mode": row.get("mode"),
             "model": row.get("model"),
-            "n_messages_in": len(msgs),
-            "request_in_new": msgs[n0:] if n0 <= len(msgs) else msgs,
+            "n_messages_in": len(messages),
+            "request_in_new": (
+                messages[prev_count:]
+                if prev_count <= len(messages)
+                else messages
+            ),
             "upstream_bodies": getattr(result, "upstream_bodies", None),
             "upstream_raws": getattr(result, "upstream_raws", None),
             "commit": result.commit.text if result.commit else None,
             "commit_calls": [
-                list(c)
-                for c in (result.commit.all_calls if result.commit else [])
+                list(call)
+                for call in (result.commit.all_calls if result.commit else [])
             ],
             "n_ops": result.n_ops,
             "op_errors": result.op_errors,
@@ -191,21 +201,27 @@ def _full_record(
             "graph_nodes": nodes,
             "folded": sorted(getattr(session, "folded", set()) or []),
         }
-        line = (json.dumps(rec, ensure_ascii=False, default=str) + "\n").encode(
-            "utf-8"
-        )
-        with _FULL_LOCK, gzip.open(path, "ab") as fh:
-            fh.write(line)
+        line = (
+            json.dumps(record, ensure_ascii=False, default=str) + "\n"
+        ).encode("utf-8")
+        with _FULL_LOCK, gzip.open(path, "ab") as handle:
+            handle.write(line)
         # Keep the existing snapshot field for restored evaluation sessions.
-        session._full_n_in = len(msgs)  # pylint: disable=protected-access
+        session._full_n_in = len(messages)  # pylint: disable=protected-access
     # Optional counting, discovery, and trace failures retain their fallback.
     # pylint: disable-next=broad-exception-caught
-    except Exception as exc:  # noqa: BLE001 - optional counting/trace fallback
-        _LOGGER.debug("Full trace could not be written", exc_info=True)
+    except Exception as exc:  # noqa: BLE001
+        PROXY_LOGGER.debug("Full trace could not be written", exc_info=True)
         try:
             print(f"full trace write failed: {exc!r}", flush=True)
-        # Optional counting, discovery, and trace failures retain their
-        # fallback.
         # pylint: disable-next=broad-exception-caught
-        except Exception:  # noqa: BLE001 - optional counting/trace fallback
-            _LOGGER.debug("Full trace diagnostic failed", exc_info=True)
+        except Exception:  # noqa: BLE001
+            PROXY_LOGGER.debug("Full trace diagnostic failed", exc_info=True)
+
+
+# Retained aliases for internal/test compatibility.
+# pylint: disable=invalid-name
+_version = proxy_version
+_finish = finalize_turn
+_full_record = write_full_trace
+# pylint: enable=invalid-name

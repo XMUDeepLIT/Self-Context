@@ -1,4 +1,10 @@
-"""Dispatch: extracted engine implementation."""
+"""Direct OpenAI passthrough turn handler (`mode == "passthrough"`).
+
+Forwards non-streaming OpenAI chat requests directly to the upstream provider
+without modifying history or injecting Self-Context prompts, while applying the
+same session tracking, mid-conversation system-role normalization, and delivery
+guards used across controlled benchmark arms.
+"""
 
 from __future__ import annotations
 
@@ -11,16 +17,16 @@ from .adapters import (
     openai_messages_for_passthrough,
 )
 from .delivery import (
-    _guard_on,
-    _guard_tries,
     cap_message,
+    delivery_guard_enabled,
+    delivery_max_retries,
     delivery_note,
     delivery_problem,
 )
 from .ptypes import ProxyRequest, TurnResult, UpstreamReply
 from .record import Recorder
 from .session import SessionStore
-from .turn_record import _finish, _version
+from .turn_record import finalize_turn, proxy_version
 from .upstream import RawChatClient
 
 
@@ -47,13 +53,13 @@ async def passthrough_openai(
         req.mode,
         req.model,
         req.system,
-        [t.name for t in req.tools],
+        [tool.name for tool in req.tools],
         hint=req.session_key_hint,
         episode=req.episode_key,
     )
     session.n_turns += 1
 
-    key = (
+    budget_key = (
         "max_tokens"
         if body.get("max_tokens")
         else (
@@ -62,60 +68,62 @@ async def passthrough_openai(
             else None
         )
     )
-    want = body.get(key) if key else None
-    if _guard_on() and want:
-        body.pop(
-            key, None
-        )  # upstream unlimited; the cap is applied on delivery
+    requested_max = body.get(budget_key) if budget_key else None
+    if delivery_guard_enabled() and requested_max:
+        # Upstream generates uncapped; cap_message enforces the limit on return.
+        body.pop(budget_key, None)
     status, data = await upstream.raw(body)
-    probs, spent = [], []
+    problems, spent_usages = [], []
     while (
         status == 200
         and isinstance(data, dict)
-        and _guard_on()
-        and len(probs) < _guard_tries()
+        and delivery_guard_enabled()
+        and len(problems) < delivery_max_retries()
     ):
-        ch = (data.get("choices") or [{}])[0]
-        m0 = ch.get("message") or {}
-        p = delivery_problem(
-            ch.get("finish_reason"),
-            m0.get("content") or "",
-            m0.get("tool_calls"),
-            want,
+        choice = (data.get("choices") or [{}])[0]
+        first_msg = choice.get("message") or {}
+        problem = delivery_problem(
+            choice.get("finish_reason"),
+            first_msg.get("content") or "",
+            first_msg.get("tool_calls"),
+            requested_max,
             has_tools=bool(body.get("tools")),
         )
-        if not p:
+        if not problem:
             break
-        probs.append(p)
-        spent.append(data.get("usage") or {})
-        b2 = dict(body)
-        b2["messages"] = list(body.get("messages") or []) + [
-            {"role": "user", "content": delivery_note(p, want)}
+        problems.append(problem)
+        spent_usages.append(data.get("usage") or {})
+        retry_body = dict(body)
+        retry_body["messages"] = list(body.get("messages") or []) + [
+            {"role": "user", "content": delivery_note(problem, requested_max)}
         ]
-        s2, d2 = await upstream.raw(b2)
-        if s2 != 200 or not isinstance(d2, dict):
+        retry_status, retry_data = await upstream.raw(retry_body)
+        if retry_status != 200 or not isinstance(retry_data, dict):
             break
-        status, data = s2, d2
-    if probs:
-        edits.append(f"delivery guard: re-asked after {probs}")
-        u = dict(data.get("usage") or {})
-        for k in ("prompt_tokens", "completion_tokens"):
-            u[k] = int(u.get(k) or 0) + sum(int(x.get(k) or 0) for x in spent)
-        u["total_tokens"] = u["prompt_tokens"] + u["completion_tokens"]
-        u.pop("prompt_tokens_details", None)
-        data["usage"] = u
-    if status == 200 and isinstance(data, dict) and want:
-        ch = (data.get("choices") or [{}])[0]
-        if cap_message(ch.setdefault("message", {}), ch, want):
-            edits.append(f"delivery capped to max_tokens={want}")
-    if want and key and body.get(key) != want:
-        body = dict(
-            body, **{key: want}
-        )  # the trace shows what the harness asked for
+        status, data = retry_status, retry_data
+    if problems:
+        edits.append(f"delivery guard: re-asked after {problems}")
+        merged_usage = dict(data.get("usage") or {})
+        for key in ("prompt_tokens", "completion_tokens"):
+            merged_usage[key] = int(merged_usage.get(key) or 0) + sum(
+                int(prev.get(key) or 0) for prev in spent_usages
+            )
+        merged_usage["total_tokens"] = (
+            merged_usage["prompt_tokens"] + merged_usage["completion_tokens"]
+        )
+        merged_usage.pop("prompt_tokens_details", None)
+        data["usage"] = merged_usage
+    if status == 200 and isinstance(data, dict) and requested_max:
+        choice = (data.get("choices") or [{}])[0]
+        if cap_message(choice.setdefault("message", {}), choice, requested_max):
+            edits.append(f"delivery capped to max_tokens={requested_max}")
+    if requested_max and budget_key and body.get(budget_key) != requested_max:
+        # Restore the harness's original max_tokens in the recorded trace body.
+        body = dict(body, **{budget_key: requested_max})
     if status != 200 or not isinstance(data, dict):
         recorder.turn(
             {
-                "proxy_version": _version(),
+                "proxy_version": proxy_version(),
                 "ts": time.time(),
                 "wire": req.wire,
                 "mode": req.mode,
@@ -149,9 +157,9 @@ async def passthrough_openai(
     )
     result.upstream_bodies, result.upstream_raws = [body], [data]
     result.body_edits = edits
-    result.delivery = probs
+    result.delivery = problems
     session.conversation = conversation_from(req)
-    _finish(
+    finalize_turn(
         req,
         store,
         session,

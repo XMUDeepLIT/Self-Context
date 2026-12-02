@@ -1,4 +1,13 @@
-"""Turn helpers: extracted engine implementation."""
+"""Shared per-turn token accounting, sampling passthrough, and review helpers.
+
+Provides cross-mode utilities used by `pipeline`, `native_turn`, `xml_turn`,
+and `sla_turn`:
+- `ctx_room`: parse remaining output room from upstream context-length errors
+- `generation_extras`: forward safe sampling parameters (`top_p`, `seed`, etc.)
+- `split_review_ops`: separate one-turn `op="review"` pins from graph edits
+- `accumulate_turn_usage`: sum token usage across multi-call turns (retries,
+  continuations, or advisor+worker calls)
+"""
 
 from __future__ import annotations
 
@@ -8,23 +17,15 @@ import re
 from .ptypes import ProxyRequest
 from .settings import current_settings
 
-_LOGGER = logging.getLogger("self_context.engine.proxy.pipeline")
-
+PROXY_LOGGER = logging.getLogger("self_context.engine.proxy.pipeline")
+_LOGGER = PROXY_LOGGER
 
 OPS_TOKEN_ALLOWANCE = 768
-
 
 _CTX_ERR = re.compile(
     r"maximum context length of (\d+) tokens.*?(\d+) tokens from the input",
     re.DOTALL,
 )
-
-
-def ctx_room(exc_text: str) -> int | None:
-    """Extract output-token room from a provider context-length error."""
-    m = _CTX_ERR.search(exc_text or "")
-    return (int(m.group(1)) - int(m.group(2)) - 64) if m else None
-
 
 _GEN_KEYS = (
     "chat_template_kwargs",
@@ -39,15 +40,25 @@ _GEN_KEYS = (
 )
 
 
-def _gen_extra(req: ProxyRequest) -> dict:
+def ctx_room(exc_text: str) -> int | None:
+    """Extract remaining output-token room from a context-length error."""
+    match = _CTX_ERR.search(exc_text or "")
+    return (int(match.group(1)) - int(match.group(2)) - 64) if match else None
+
+
+def generation_extras(req: ProxyRequest) -> dict:
+    """Select upstream sampling parameters carried in `passthrough_extra`."""
     return {
-        k: v for k, v in (req.passthrough_extra or {}).items() if k in _GEN_KEYS
+        key: value
+        for key, value in (req.passthrough_extra or {}).items()
+        if key in _GEN_KEYS
     }
 
 
-def _split_reviews(ops: list[dict]) -> tuple[list[dict], set[int]]:
-    """Separate `op="review"` from graph mutations."""
-    graph_ops, pinned = [], set()
+def split_review_ops(ops: list[dict]) -> tuple[list[dict], set[int]]:
+    """Separate one-turn `op="review"` step requests from graph mutations."""
+    graph_ops: list[dict] = []
+    pinned_steps: set[int] = set()
     for op in ops:
         if (op.get("op") or "").lower() != "review":
             graph_ops.append(op)
@@ -60,30 +71,44 @@ def _split_reviews(ops: list[dict]) -> tuple[list[dict], set[int]]:
             or ""
         )
         for token in re.findall(r"\d+", str(raw)):
-            pinned.add(int(token))
-    return graph_ops, pinned
+            pinned_steps.add(int(token))
+    return graph_ops, pinned_steps
 
 
-def _account_all_calls(reply, raw: dict | None, raws: list) -> None:
-    """Accumulate usage from every upstream call in this turn."""
-    p = sum(
-        int(((r or {}).get("usage") or {}).get("prompt_tokens") or 0)
-        for r in raws
+def accumulate_turn_usage(reply, raw: dict | None, raws: list) -> None:
+    """Sum prompt and completion tokens across all upstream calls in a turn."""
+    prompt_total = sum(
+        int(((entry or {}).get("usage") or {}).get("prompt_tokens") or 0)
+        for entry in raws
     )
-    c = sum(
-        int(((r or {}).get("usage") or {}).get("completion_tokens") or 0)
-        for r in raws
+    completion_total = sum(
+        int(((entry or {}).get("usage") or {}).get("completion_tokens") or 0)
+        for entry in raws
     )
-    if not p:
+    if not prompt_total:
         return
-    reply.prompt_tokens, reply.completion_tokens = p, c
+    reply.prompt_tokens = prompt_total
+    reply.completion_tokens = completion_total
     if raw is not None:
-        u = dict(raw.get("usage") or {})
-        u.update(prompt_tokens=p, completion_tokens=c, total_tokens=p + c)
-        u.pop("prompt_tokens_details", None)
-        raw["usage"] = u
+        usage = dict(raw.get("usage") or {})
+        usage.update(
+            prompt_tokens=prompt_total,
+            completion_tokens=completion_total,
+            total_tokens=prompt_total + completion_total,
+        )
+        usage.pop("prompt_tokens_details", None)
+        raw["usage"] = usage
 
 
-def _require_tool_call() -> bool:
-    """Whether each delivered turn must contain a native tool call."""
+def requires_tool_call() -> bool:
+    """Return whether each delivered turn must contain a native tool call."""
     return current_settings().delivery.require_tool_call
+
+
+# Retained aliases for internal/test compatibility.
+# pylint: disable=invalid-name
+_gen_extra = generation_extras
+_split_reviews = split_review_ops
+_account_all_calls = accumulate_turn_usage
+_require_tool_call = requires_tool_call
+# pylint: enable=invalid-name

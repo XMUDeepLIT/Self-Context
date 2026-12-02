@@ -49,7 +49,7 @@ from self_context.engine.proxy.settings import (
 # pylint: disable-next=wrong-import-position
 from self_context.providers.full_journal import (
     REQUEST_CONTEXT,
-    _exception_fields,
+    exception_fields,
 )
 
 SYSTEM = (
@@ -433,7 +433,7 @@ async def run_one(
         )
         return result
     except BaseException as exc:
-        error = _exception_fields(exc)
+        error = exception_fields(exc)
         observe(
             observer,
             {"event": "episode_attempt_error", "context": context, **error},
