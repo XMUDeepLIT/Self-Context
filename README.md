@@ -1,10 +1,10 @@
 # Self-Context
 
-[![Project Page](https://img.shields.io/badge/project-self--context.github.io-15785c)](https://self-context.github.io/) [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.01681-b31b1b)](https://arxiv.org/abs/2612.01681) [![Project Page](https://img.shields.io/badge/project-self--context.github.io-15785c)](https://self-context.github.io/) [![CI](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml/badge.svg)](https://github.com/XMUDeepLIT/Self-Context/actions/workflows/ci.yml) [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Let a tool-using LLM decide what to remember, what to fold, and what to restore.** Self-Context is an inference-time gateway for long-horizon agents. It adds a working graph and reversible, whole-turn context management to an existing harness, without retraining the model or replacing its task tools.
 
-[Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
+[Paper](https://arxiv.org/abs/2612.01681) · [Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
 
 ## Quick start
 
@@ -169,11 +169,14 @@ Full file-level SHA-256 provenance manifests and license texts are provided in [
 ## Citation
 
 ```bibtex
-@article{wang2026selfcontext,
-  title   = {Self-Context: Graph-Based Context Self-Management for Long-Horizon Agents},
-  author  = {Wang, Ziheng and Yang, Chengyi and Bao, Renxu and Xiang, Zhishang and Huang, Chengsong and Li, Wenhao and Zhu, Junnan and Qiu, Delai and Wang, Yining and Liu, Shengping and Su, Jinsong},
-  year    = {2026},
-  url     = {https://self-context.github.io/}
+@misc{wang2026selfcontextgraphbasedcontextselfmanagement,
+  title         = {Self-Context: Graph-Based Context Self-Management for Long-Horizon Agents},
+  author        = {Ziheng Wang and Chengyi Yang and Renxu Bao and Zhishang Xiang and Chengsong Huang and Wenhao Li and Junnan Zhu and Delai Qiu and Yining Wang and Shengping Liu and Jinsong Su},
+  year          = {2026},
+  eprint        = {2612.01681},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+  url           = {https://arxiv.org/abs/2612.01681}
 }
 ```
 
