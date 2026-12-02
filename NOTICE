@@ -1,15 +1,90 @@
 Self-Context
 Copyright 2026 Self-Context contributors
 
-First-party Self-Context code is licensed under the Apache License, Version 2.0.
+First-party Self-Context code is licensed under the Apache License, Version 2.0
+(see LICENSE).
 
-Bundled third-party components retain their respective licenses and notices.
-In particular, the bundled CLM component is licensed under CC BY-NC 4.0;
-the Apache-2.0 license does not supersede its noncommercial terms.
-See the LICENSE and NOTICE files under benchmarks/baselines/,
-benchmarks/harnesses/licenses/, benchmarks/harnesses/NOTICE.md, and
-benchmarks/vendor/bcp/NOTICE.md for component attribution.
+================================================================================
+Third-Party Code Attribution and License Notices
+================================================================================
 
-.pylintrc is from Google's Python style guide and retains Google's copyright
-and Apache-2.0 notice:
-https://raw.githubusercontent.com/google/styleguide/gh-pages/pylintrc
+Bundled or adapted third-party components retain their original copyright
+notices, pinned upstream revisions, and respective licenses. The Apache-2.0
+license on first-party code does not supersede third-party license terms
+(in particular, CLM's noncommercial CC BY-NC 4.0 terms).
+
+1. Benchmark Harnesses & Agent Frameworks
+-----------------------------------------
+- Harbor (v0.20.0 and v0.16.1)
+  Upstream: https://github.com/laude-institute/harbor
+  License:  Apache-2.0 (see benchmarks/harnesses/licenses/Harbor-Apache-2.0.txt)
+  Paths:    benchmarks/harnesses/native/, benchmarks/configs/environments/
+
+- mini-SWE-agent (v2.4.6)
+  Upstream: https://github.com/SWE-agent/mini-swe-agent
+  License:  MIT
+  Paths:    benchmarks/harnesses/native/, benchmarks/baselines/acm/
+
+- Terminal-Bench 2.1
+  Upstream: https://github.com/laude-institute/terminal-bench
+  License:  Apache-2.0
+  Paths:    benchmarks/harnesses/native/
+
+- QwenClawBench (v1.1, commit ca8af7f914f76082b4c27c21481da2495a5d5125)
+  Upstream: https://github.com/SKYLENAGE-AI/QwenClawBench
+  Copyright 2026 PinchBench and 2026 QwenClawBench Alibaba Qwen Team
+  License:  MIT (see benchmarks/harnesses/licenses/QwenClawBench-MIT.txt and
+            benchmarks/harnesses/NOTICE.md)
+  Paths:    benchmarks/harnesses/qwenclawbench/
+
+- BrowseComp-Plus (Zijian Chen et al., 2025, arXiv:2508.06600)
+  Upstream: https://github.com/texttron/BrowseComp-Plus
+  License:  MIT dataset card (see benchmarks/vendor/bcp/NOTICE.md)
+  Paths:    benchmarks/vendor/bcp/
+
+2. Comparison Context-Management Baselines
+------------------------------------------
+- Stateless Language Agents (SLA, commit 1271183f6c73729d0c5e1602e12951fba59cf657)
+  Upstream: https://github.com/Alex-q-z/stateless-language-agents
+  Note:     Protocol reference from the paper-only upstream repository
+  Paths:    benchmarks/baselines/sla/
+
+- Context Language Models (CLM, commit 648a48b2b2305624b58204288367026823911828)
+  Upstream: https://github.com/facebookresearch/context-language-models
+  License:  CC BY-NC 4.0 (NonCommercial; see benchmarks/baselines/clm/LICENSE)
+  Paths:    benchmarks/baselines/clm/, benchmarks/harnesses/bcp_clm.py
+
+- SPELL (commit 29cc920158124747022a6e5bc607c59ffd1e89ff)
+  Upstream: https://github.com/lukejoconnor/spell
+  License:  MIT (see benchmarks/baselines/spell/upstream/LICENSE)
+  Paths:    benchmarks/baselines/spell/
+
+- Agentic Context Management (ACM-Style, commit f06f90e728af8580a4515812425c1620144145a2)
+  Upstream: https://github.com/lixiaochuan2020/agentic-context-management
+  License:  MIT (see benchmarks/baselines/acm/LICENSE)
+  Paths:    benchmarks/baselines/acm/
+
+- Context-Folding / FoldAgent (commit 58a2d6964ecebe99940529eace50a0558901b8a5)
+  Upstream: https://github.com/sunnweiwei/FoldAgent
+  License:  Apache-2.0 (see benchmarks/baselines/folding/upstream/LICENSE)
+  Paths:    benchmarks/baselines/folding/
+
+- Self-Compacting (SelfCompact, commit 12958172dacb77e71883d189b40638f693cd20de)
+  Upstream: https://github.com/tianjianl/selfcompact
+  License:  MIT; retain NOTICE (see benchmarks/baselines/selfcompact/LICENSE
+            and benchmarks/baselines/selfcompact/NOTICE)
+  Paths:    benchmarks/baselines/selfcompact/, benchmarks/baselines/mem1/
+
+- MEM1 (commit 7571dccad9cbabc95ac7f46de4998e48a5472a19)
+  Upstream: https://github.com/MIT-MI/MEM1
+  License:  MIT (see benchmarks/baselines/mem1/LICENSE)
+  Paths:    benchmarks/baselines/mem1/
+
+3. Tooling Configuration
+------------------------
+- Google Python Style Guide pylintrc
+  Upstream: https://raw.githubusercontent.com/google/styleguide/gh-pages/pylintrc
+  License:  Apache-2.0
+  Paths:    .pylintrc
+
+See benchmarks/configs/provenance/ for complete SHA-256 file manifests.

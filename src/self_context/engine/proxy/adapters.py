@@ -686,31 +686,6 @@ def openai_messages_for_passthrough(req: ProxyRequest) -> list[dict]:
     )
 
 
-def build_openai_passthrough_response(
-    reply: UpstreamReply, req: ProxyRequest
-) -> dict:
-    """Wrap a raw upstream reply without claiming it was a tool call."""
-    return {
-        "id": "chatcmpl-" + uuid.uuid4().hex[:24],
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": req.model,
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": reply.text},
-                "logprobs": None,
-                "finish_reason": "stop",
-            }
-        ],
-        "usage": {
-            "prompt_tokens": reply.prompt_tokens,
-            "completion_tokens": reply.completion_tokens,
-            "total_tokens": reply.prompt_tokens + reply.completion_tokens,
-        },
-    }
-
-
 def assistant_message_for_hash(commit: Commit, wire: Wire) -> dict:
     """Render the assistant turn as the harness will retain it."""
     if commit.is_tool_call:

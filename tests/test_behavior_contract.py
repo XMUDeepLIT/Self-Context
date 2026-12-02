@@ -31,7 +31,7 @@ FIXTURE_BYTES = FIXTURE_PATH.read_bytes()
 CONTRACT = json.loads(FIXTURE_BYTES)
 # Frozen separately so accidental edits to the compact tables fail explicitly.
 FIXTURE_SHA256 = (
-    "6cc7795ee8b28c3d767d150d5c1881acd623479f70066037d9f60cbd420d14d5"
+    "6cecaf2f62012f81ee0ff61b89ed9f3634c3929cf19e876a4dbb4744e9b5588f"
 )
 HISTORY_BYTES = FIXTURE_PATH.with_name(
     "history_protocol_contract.json"

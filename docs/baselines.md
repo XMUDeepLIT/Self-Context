@@ -133,8 +133,8 @@ Native jobs use **`harnesses.native.spell_agent:SpellTBAgent`**, the wrapper tha
 ```sh
 for method in selfcompact mem1; do
   PYTHONDONTWRITEBYTECODE=1 \
-  PYTHONPATH="$PWD/src:$PWD/vendor/bcp/src:$PWD/baselines/$method" \
-  BCP_ROOT="$PWD/vendor/bcp" \
+  PYTHONPATH="$PWD/src:$PWD/benchmarks/vendor/bcp/src:$PWD/benchmarks/baselines/$method" \
+  BCP_ROOT="$PWD/benchmarks/vendor/bcp" \
   python3.12 "benchmarks/baselines/$method/run_bcp.py" --help
 done
 ```

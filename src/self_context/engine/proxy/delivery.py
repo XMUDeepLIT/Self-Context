@@ -7,7 +7,7 @@ import threading
 from typing import Any
 
 from .ptypes import ProxyRequest, UpstreamReply
-from .settings import DeliverySettings, current_settings
+from .settings import current_settings
 from .turn_helpers import _LOGGER
 from .upstream import ChatClient
 
@@ -45,19 +45,12 @@ DELIVERY_NOTES = {
 }
 
 
-NO_ACTION_MAX_CHARS = DeliverySettings().no_action_max_chars
-
-
 def _guard_on() -> bool:
     return current_settings().delivery.enabled
 
 
 def _guard_tries() -> int:
     return current_settings().delivery.retries
-
-
-def _upstream_cap() -> int:
-    return current_settings().delivery.upstream_max_tokens
 
 
 _TOK = [None]

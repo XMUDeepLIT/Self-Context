@@ -52,8 +52,8 @@ actor environments in one command:
 
 ```sh
 ./scripts/setup.sh --native
-export NATIVE_PYTHON="$PWD/configs/environments/native/.venv/bin/python"
-export CLM_PYTHON="$PWD/configs/environments/clm/.venv/bin/python"
+export NATIVE_PYTHON="$PWD/benchmarks/configs/environments/native/.venv/bin/python"
+export CLM_PYTHON="$PWD/benchmarks/configs/environments/clm/.venv/bin/python"
 ```
 
 The two actor projects have separate `uv.lock` files. They install Harbor with

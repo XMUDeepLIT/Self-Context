@@ -91,15 +91,6 @@ def _extra_attrs(op: dict) -> dict[str, str]:
     return out
 
 
-def _parse_parent_ids(op: dict) -> list[str]:
-    """Extract stripped parent identifiers from a comma-separated attribute."""
-    return [
-        parent.strip()
-        for parent in (op.get("parents") or "").split(",")
-        if parent.strip()
-    ]
-
-
 @dataclass
 class OpError:
     """A recoverable operation error returned to the actor."""
@@ -151,30 +142,6 @@ class Graph:
         self.nodes[node_id] = node
         self.order.append(node_id)
 
-    def _append_version(
-        self,
-        node_id: str,
-        *,
-        turn: int,
-        op: str,
-        content: str | None = None,
-        status: str | None = None,
-        removed: bool | None = None,
-    ) -> None:
-        """Append a new immutable revision to an existing node."""
-        node = self.nodes[node_id]
-        prev = node.versions[-1]
-        node.versions.append(
-            Version(
-                v=prev.v + 1,
-                content=prev.content if content is None else content,
-                status=prev.status if status is None else status,
-                turn=turn,
-                op=op,
-                removed=prev.removed if removed is None else removed,
-            )
-        )
-
     def edit(
         self,
         node_id: str,
@@ -183,48 +150,90 @@ class Graph:
         status: str | None = None,
     ) -> None:
         """Revise a node while retaining the previous version."""
-        self._append_version(
-            node_id, turn=turn, op="edit", content=content, status=status
+        node = self.nodes[node_id]
+        prev = node.versions[-1]
+        node.versions.append(
+            Version(
+                v=prev.v + 1,
+                content=prev.content if content is None else content,
+                status=prev.status if status is None else status,
+                turn=turn,
+                op="edit",
+                removed=prev.removed,
+            )
         )
 
     def remove(self, node_id: str, turn: int) -> None:
         """Tombstone a node while retaining its history."""
-        self._append_version(node_id, turn=turn, op="remove", removed=True)
+        node = self.nodes[node_id]
+        prev = node.versions[-1]
+        node.versions.append(
+            Version(
+                v=prev.v + 1,
+                content=prev.content,
+                status=prev.status,
+                turn=turn,
+                op="remove",
+                removed=True,
+            )
+        )
 
     def shed(self, node_id: str, turn: int) -> None:
         """Evict a node under the shared oldest-first context budget."""
-        self._append_version(node_id, turn=turn, op="shed", removed=True)
+        node = self.nodes[node_id]
+        prev = node.versions[-1]
+        node.versions.append(
+            Version(
+                v=prev.v + 1,
+                content=prev.content,
+                status=prev.status,
+                turn=turn,
+                op="shed",
+                removed=True,
+            )
+        )
 
     def restore(self, node_id: str, turn: int) -> None:
         """Restore a tombstoned node without discarding its history."""
-        self._append_version(node_id, turn=turn, op="edit", removed=False)
+        node = self.nodes[node_id]
+        prev = node.versions[-1]
+        node.versions.append(
+            Version(
+                v=prev.v + 1,
+                content=prev.content,
+                status=prev.status,
+                turn=turn,
+                op="edit",
+                removed=False,
+            )
+        )
 
     # -------------------------------------------------------------- validation
 
     def apply(self, ops: list[dict], turn: int) -> list[OpError]:
         """Apply valid operations and report rejected ones."""
-        handlers = {
-            "add": self._apply_add,
-            "edit": self._apply_edit,
-            "remove": self._apply_remove,
-            "link": self._apply_link,
-            "upsert": self._apply_upsert,
-        }
         errors: list[OpError] = []
         for op in ops:
             kind = op.get("op")
-            handler = handlers.get(kind)
-            if handler is None:
-                errors.append(
-                    OpError(
-                        kind or "?",
-                        op.get("id", ""),
-                        f"unknown operation '{kind}'",
-                    )
-                )
-                continue
             try:
-                errors.extend(handler(op, turn))
+                if kind == "add":
+                    errors.extend(self._apply_add(op, turn))
+                elif kind == "edit":
+                    errors.extend(self._apply_edit(op, turn))
+                elif kind == "remove":
+                    errors.extend(self._apply_remove(op, turn))
+                elif kind == "link":
+                    errors.extend(self._apply_link(op, turn))
+                elif kind == "upsert":
+                    errors.extend(self._apply_upsert(op, turn))
+                else:
+                    errors.append(
+                        OpError(
+                            kind or "?",
+                            op.get("id", ""),
+                            f"unknown operation '{kind}'",
+                        )
+                    )
             except (AttributeError, KeyError, TypeError, ValueError) as exc:
                 errors.append(
                     OpError(
@@ -267,7 +276,9 @@ class Graph:
             return [
                 OpError("add", node_id, "id already exists; applied as an edit")
             ]
-        raw_parents = _parse_parent_ids(op)
+        raw_parents = [
+            p.strip() for p in (op.get("parents") or "").split(",") if p.strip()
+        ]
         parents, errors = [], []
         for p in raw_parents:
             if p in self.nodes:
@@ -321,7 +332,11 @@ class Graph:
     def _add_from(
         self, op: dict, node_id: str, node_type: str, turn: int
     ) -> None:
-        parents = [p for p in _parse_parent_ids(op) if p in self.nodes]
+        parents = [
+            p.strip()
+            for p in (op.get("parents") or "").split(",")
+            if p.strip() in self.nodes
+        ]
         status = (op.get("status") or "").strip() or None
         if status not in STATUSES:
             status = None
@@ -345,7 +360,9 @@ class Graph:
         node0 = self.nodes[node_id]
         # Edits may update parents and free-form attributes without replacing
         # the node ID.
-        new_parents = _parse_parent_ids(op)
+        new_parents = [
+            p.strip() for p in (op.get("parents") or "").split(",") if p.strip()
+        ]
         if new_parents:
             keep = [p for p in new_parents if p in self.nodes and p != node_id]
             for p in new_parents:
@@ -436,7 +453,9 @@ class Graph:
         node = self.nodes[node_id]
         errors: list[OpError] = []
         added = 0
-        for p in _parse_parent_ids(op):
+        for p in [
+            x.strip() for x in (op.get("parents") or "").split(",") if x.strip()
+        ]:
             if p == node_id:
                 errors.append(
                     OpError("link", node_id, "a node cannot be its own parent")

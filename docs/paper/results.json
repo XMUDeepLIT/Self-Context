@@ -1,5 +1,5 @@
 {
-  "manuscript_commit": "9cb61652cd51340f18f679ba962dd16efab1f3f8",
+  "manuscript_commit": "087f541f5357ea3e14307b498537be0e2a18f2ee",
   "repetitions": 3,
   "score_unit": "percent",
   "dispersion": "standard deviation over three runs; macro values are printed macro averages",
@@ -7,11 +7,11 @@
   "source_tables": {
     "table/1_main_results.tex": {
       "snapshot": "source_main_results.tex",
-      "sha256": "817560182a1cfb64c7bd49583a2c82cb5e193d4394ec1ae05f4e8d775eb2e7ae"
+      "sha256": "36cbb4b3596e76f3a1f64cf49cf5ff758bf8768ebce6a41d6f2352c19020b83e"
     },
     "table/2_ablation_study.tex": {
       "snapshot": "source_ablation_study.tex",
-      "sha256": "ac7a941938a104e8de29042b00c4b85b417e08f9ea5e48710fa58b9a74e8229b"
+      "sha256": "1628ef2413732c43bf828c1334faed9afcf86545b5a632862ae8ceb763825640"
     }
   },
   "main_results": [

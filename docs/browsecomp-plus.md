@@ -77,7 +77,7 @@ use the bundled retrieval modules. For example, create a separate runtime root:
 ```sh
 export BCP_ROOT=/path/to/new/bcp-runtime
 mkdir -p "$BCP_ROOT/data"
-ln -s "$RELEASE_ROOT/vendor/bcp/src" "$BCP_ROOT/src"
+ln -s "$RELEASE_ROOT/benchmarks/vendor/bcp/src" "$BCP_ROOT/src"
 ln -s "$DATA_DIR/bcp/build" "$BCP_ROOT/data/build"
 export TEP_TOKENIZER="$MODEL_DIR/Qwen3-8B"
 export BCP_RETRIEVER=bm25

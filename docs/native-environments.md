@@ -82,8 +82,8 @@ Self-Context:
 
 ```sh
 # Run from the release root.
-export NATIVE_PYTHON="$PWD/configs/environments/native/.venv/bin/python"
-export CLM_PYTHON="$PWD/configs/environments/clm/.venv/bin/python"
+export NATIVE_PYTHON="$PWD/benchmarks/configs/environments/native/.venv/bin/python"
+export CLM_PYTHON="$PWD/benchmarks/configs/environments/clm/.venv/bin/python"
 ```
 
 Keep the `.venv/bin/python` paths intact. Resolving their symlinks to the base

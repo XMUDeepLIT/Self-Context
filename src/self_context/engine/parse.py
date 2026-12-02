@@ -131,7 +131,7 @@ def parse_commit(text: str, strip_markup: bool = True) -> str | None:
     if strip_markup:
         # Servers sometimes return a TRUNCATED stop string ("</commit" without
         # the
-        # ">"), which defeats the "already terminated?" check in llm.py and
+        # ">"), which defeats the stop-tag recovery check and
         # leaves a
         # tag fragment glued to the action. ALFWorld actions never contain angle
         # brackets, so anything from the first "<" onward is protocol debris.
@@ -201,44 +201,3 @@ def parse_react_action(text: str) -> str | None:
     text = re.sub(r"^>\s*", "", text)
     action = text.split("\n")[0].strip()
     return action or None
-
-
-def parse_turn(text: str, arm: str) -> tuple[list[dict], str | None, list[str]]:
-    """Return operations, committed action, and format problems."""
-    problems: list[str] = []
-    if arm == "bcp:native":
-        return [], parse_bcp_action(text), problems
-    if arm == "native":
-        return [], parse_react_action(text), problems
-
-    is_bcp = arm.startswith("bcp:")
-    action = parse_commit(text, strip_markup=not is_bcp)
-    if action is not None and is_bcp:
-        action = parse_bcp_action(action) or action
-    if action is None:
-        problems.append("commit:missing")
-        # Fall back to the baseline extraction rather than losing the turn --
-        # but a
-        # model that runs out of output budget inside <operations> leaves markup
-        # as
-        # the first line, and submitting "<operations>" to the environment
-        # wastes the
-        # step. Protocol markup is never an action.
-        action = parse_react_action(text)
-        if action and action.lstrip().startswith("<"):
-            problems.append("commit:markup_rejected")
-            action = None
-        elif action:
-            problems.append("commit:recovered")
-
-    ops: list[dict] = []
-    if "self_context" in arm:
-        ops = parse_operations(text)
-        # Check compliance against the wrapper requested by the environment
-        # prompt.
-        wanted = "operations"
-        if not ops and _block(text, wanted) is None:
-            problems.append("ops:missing")
-        elif ops and _block(text, wanted) is None:
-            problems.append("ops:wrong_wrapper")
-    return ops, action, problems

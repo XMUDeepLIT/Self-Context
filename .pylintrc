@@ -29,7 +29,7 @@ ignore=third_party
 ignore-patterns=
 
 # Vendored policies and graders retain upstream style. Check every owned module.
-ignore-paths=(^|[/\\])vendor[/\\],(^|[/\\])baselines[/\\](spell[/\\]upstream|folding[/\\]upstream|selfcompact[/\\]official|mem1[/\\]official)([/\\]|$),(^|[/\\])harnesses[/\\]qwenclawbench[/\\](upstream|grader)([/\\]|$)
+ignore-paths=(^|.*[/\\])vendor[/\\],(^|.*[/\\])baselines[/\\](spell[/\\]upstream|folding[/\\]upstream|selfcompact[/\\]official|mem1[/\\]official)([/\\]|$),(^|.*[/\\])harnesses[/\\]qwenclawbench[/\\](upstream|grader)([/\\]|$)
 
 # Pickle collected data for later comparisons.
 persistent=no

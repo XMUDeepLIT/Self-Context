@@ -352,11 +352,3 @@ async def _mock_raw(self, body: dict) -> tuple[int, dict]:
 
 
 MockUpstream.raw = _mock_raw
-
-
-def make_upstream() -> Upstream | MockUpstream:
-    """Build the configured transport, defaulting to the offline mock."""
-    kind = os.environ.get("SELF_CONTEXT_UPSTREAM", "mock").lower()
-    if kind == "mock":
-        return MockUpstream()
-    return Upstream()

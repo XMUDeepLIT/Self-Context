@@ -38,12 +38,6 @@ ABLATIONS = {
     "fold-only": "Without graph management",
     "flat-xml": "Without both modules (XML control)",
 }
-PROXY_MODES = {
-    "self-context": "self_context",
-    "vanilla": "passthrough",
-    "sla": "sla",
-    "flat-xml": "flat_xml",
-}
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 {
-  "manuscript_commit": "9cb61652cd51340f18f679ba962dd16efab1f3f8",
+  "manuscript_commit": "087f541f5357ea3e14307b498537be0e2a18f2ee",
   "renderer": "PyMuPDF",
   "renderer_version": "1.28.0",
   "scale": 4,
@@ -8,15 +8,15 @@
   "images": {
     "intro.png": {
       "source_path": "figure/intro.pdf",
-      "source_sha256": "20c7295f91a3f0390cb0c7359197018327e632de9434d2b851677092d519da89",
+      "source_sha256": "1dd89ce1ed01aa9940d5aed5f49fbcf1b90338d2aa002a68ef606643a7bdd8c5",
       "page": 1,
-      "sha256": "5679aeb2160699e55c399526879a74be85fd2555636977af54862c5c802cc1c2"
+      "sha256": "2b8ec105bf70c463f48ba714987a910feb04e43b4dc2d6ee655d27fc4e4dc8dc"
     },
     "method.png": {
       "source_path": "figure/method.pdf",
-      "source_sha256": "1d13cef76ff29209f0f262c5985dea45cf8d3f2ce9001dc0093e310f7cd49775",
+      "source_sha256": "bd6942a6d7b26a78d8587231eb04e431bd86d36ff0b5ea6a57ebe5f84b000b03",
       "page": 1,
-      "sha256": "0e6835fd79321e38ae2ca96a7d7a98bee14ffb96069969d9134fd05a7b1169cf"
+      "sha256": "9c96f3bdb343800946184d807767aa2b25e5625390249822916c6a4bdcff4f85"
     },
     "cumulative_success.png": {
       "source_path": "figure/analyse_cumulative_success.pdf",
@@ -26,29 +26,29 @@
     },
     "main_results.png": {
       "source_path": "table/1_main_results.tex",
-      "source_sha256": "817560182a1cfb64c7bd49583a2c82cb5e193d4394ec1ae05f4e8d775eb2e7ae",
-      "compiled_pdf_sha256": "a7ddbfba08f28b7035b3aa7d6e32461bd204e309f973ae8ddc47b1a9c21e6601",
-      "page": 7,
+      "source_sha256": "36cbb4b3596e76f3a1f64cf49cf5ff758bf8768ebce6a41d6f2352c19020b83e",
+      "compiled_pdf_sha256": "2037210c4ca5ce93a7a266f3ad7bccc95e36055e32c249c7fb445ca00546d44c",
+      "page": 6,
       "crop_points": [
-        68,
-        69,
-        528,
-        384
+        66,
+        66,
+        530,
+        386
       ],
-      "sha256": "99dbf46c025163e1d50072e4d52b29350a6b055e6c3ba515c128b581f99fc7bd"
+      "sha256": "0ddd265522e01bb34bb2f07c267d161194d5affa15b119d3dd44c3524718249f"
     },
     "ablations.png": {
       "source_path": "table/2_ablation_study.tex",
-      "source_sha256": "ac7a941938a104e8de29042b00c4b85b417e08f9ea5e48710fa58b9a74e8229b",
-      "compiled_pdf_sha256": "a7ddbfba08f28b7035b3aa7d6e32461bd204e309f973ae8ddc47b1a9c21e6601",
+      "source_sha256": "1628ef2413732c43bf828c1334faed9afcf86545b5a632862ae8ceb763825640",
+      "compiled_pdf_sha256": "2037210c4ca5ce93a7a266f3ad7bccc95e36055e32c249c7fb445ca00546d44c",
       "page": 7,
       "crop_points": [
-        102,
-        390,
-        495,
-        508
+        66,
+        66,
+        535,
+        212
       ],
-      "sha256": "40dd357e043d3f4daea774efc6abf5b073dbb39dba11e73a53e8e0aee7481324"
+      "sha256": "36171a5b111b2e3ce7e34122387afd55395dc5b9d1eee8475d03cf1839b1549b"
     }
   }
 }

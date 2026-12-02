@@ -4,7 +4,7 @@
 
 **Let a tool-using LLM decide what to remember, what to fold, and what to restore.** Self-Context is an inference-time gateway for long-horizon agents. It adds a working graph and reversible, whole-turn context management to an existing harness, without retraining the model or replacing its task tools.
 
-[Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Documentation](docs/README.md)
+[Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
 
 ## Quick start
 
@@ -107,6 +107,28 @@ Doctor and dry-run do not launch experiments. See the [experiment guide](docs/ru
 | [`tests/`](tests/) | Offline unit, gateway, protocol, and release-hygiene regression tests |
 
 Start with [Documentation Index](docs/README.md) and [Architecture](docs/architecture.md), then see [Contributing](CONTRIBUTING.md) and [Validation](docs/validation.md) before changing the engine.
+
+## Acknowledgments & Third-Party Attribution
+
+Our evaluation infrastructure and comparison baselines build upon open-source benchmarks, agent harnesses, and context-management implementations. All adapted or bundled third-party components retain their upstream copyright notices, pinned revisions, and licenses:
+
+| Category | Project / Paper | Upstream Repository & Pinned Revision | License | Local Path |
+|---|---|---|---|---|
+| **Agent Harness** | Harbor | [laude-institute/harbor](https://github.com/laude-institute/harbor) (`v0.20.0`, `v0.16.1`) | Apache-2.0 | [`benchmarks/harnesses/native/`](benchmarks/harnesses/native/) |
+| **Agent Harness** | mini-SWE-agent | [SWE-agent/mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) (`v2.4.6`) | MIT | [`benchmarks/harnesses/native/`](benchmarks/harnesses/native/) |
+| **Benchmark** | BrowseComp-Plus | [texttron/BrowseComp-Plus](https://github.com/texttron/BrowseComp-Plus) (Chen et al., 2025) | MIT (dataset card) | [`benchmarks/vendor/bcp/`](benchmarks/vendor/bcp/) |
+| **Benchmark** | Terminal-Bench 2.1 | [laude-institute/terminal-bench](https://github.com/laude-institute/terminal-bench) (`2.1`) | Apache-2.0 | [`benchmarks/harnesses/native/`](benchmarks/harnesses/native/) |
+| **Benchmark** | QwenClawBench v1.1 | [SKYLENAGE-AI/QwenClawBench](https://github.com/SKYLENAGE-AI/QwenClawBench) (`ca8af7f9`) | MIT | [`benchmarks/harnesses/qwenclawbench/`](benchmarks/harnesses/qwenclawbench/) |
+| **Baseline** | SLA | [Alex-q-z/stateless-language-agents](https://github.com/Alex-q-z/stateless-language-agents) (`1271183f`) | Paper reference | [`benchmarks/baselines/sla/`](benchmarks/baselines/sla/) |
+| **Baseline** | CLM | [facebookresearch/context-language-models](https://github.com/facebookresearch/context-language-models) (`648a48b2`) | CC BY-NC 4.0 | [`benchmarks/baselines/clm/`](benchmarks/baselines/clm/) |
+| **Baseline** | SPELL | [lukejoconnor/spell](https://github.com/lukejoconnor/spell) (`29cc9201`) | MIT | [`benchmarks/baselines/spell/`](benchmarks/baselines/spell/) |
+| **Baseline** | ACM-Style | [lixiaochuan2020/agentic-context-management](https://github.com/lixiaochuan2020/agentic-context-management) (`f06f90e7`) | MIT | [`benchmarks/baselines/acm/`](benchmarks/baselines/acm/) |
+| **Baseline** | Context-Folding | [sunnweiwei/FoldAgent](https://github.com/sunnweiwei/FoldAgent) (`58a2d696`) | Apache-2.0 | [`benchmarks/baselines/folding/`](benchmarks/baselines/folding/) |
+| **Baseline** | Self-Compacting | [tianjianl/selfcompact](https://github.com/tianjianl/selfcompact) (`12958172`) | MIT | [`benchmarks/baselines/selfcompact/`](benchmarks/baselines/selfcompact/) |
+| **Baseline** | MEM1 | [MIT-MI/MEM1](https://github.com/MIT-MI/MEM1) (`7571dcca`) | MIT | [`benchmarks/baselines/mem1/`](benchmarks/baselines/mem1/) |
+| **Style Config** | Google Python Style | [google/styleguide](https://github.com/google/styleguide) (`pylintrc`) | Apache-2.0 | [`.pylintrc`](.pylintrc) |
+
+Full file-level SHA-256 provenance manifests and license texts are provided in [`NOTICE`](NOTICE), [`benchmarks/harnesses/NOTICE.md`](benchmarks/harnesses/NOTICE.md), [`benchmarks/vendor/bcp/NOTICE.md`](benchmarks/vendor/bcp/NOTICE.md), and [`benchmarks/configs/provenance/`](benchmarks/configs/provenance/).
 
 ## Citation
 
