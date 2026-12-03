@@ -8,7 +8,7 @@
 
 [Paper](https://arxiv.org/abs/2612.01681) · [HF Paper](https://huggingface.co/papers/2612.01681) · [Project page](https://self-context.github.io/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Use your own agent](#use-your-own-agent) · [Reproduce the paper](#reproduce-the-paper) · [Code map](#code-map) · [Attribution](#acknowledgments--third-party-attribution) · [Documentation](docs/README.md)
 
-[![Self-Context 15s Benchmark Performance Overview](https://self-context.github.io/static/media/showcase_en.gif)](https://self-context.github.io/static/media/showcase_en.mp4)
+[![Self-Context Keynote Overview: Dilemma, Mechanism & Results](https://self-context.github.io/static/media/showcase_en.gif)](https://self-context.github.io/static/media/showcase_en.mp4)
 
 ## Quick start
 

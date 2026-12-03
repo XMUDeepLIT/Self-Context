@@ -8,7 +8,7 @@
 
 [论文](https://arxiv.org/abs/2612.01681) · [HF Paper](https://huggingface.co/papers/2612.01681) · [项目主页](https://self-context.github.io/) · [快速开始](#快速开始) · [工作原理](#工作原理) · [实验结果](#实验结果) · [接入自定义智能体](#接入自定义智能体) · [复现论文实验](#复现论文实验) · [代码结构导览](#代码结构导览) · [致谢与归属](#致谢与第三方归属说明) · [完整文档](docs/zh/README.md)
 
-[![Self-Context 15 秒基准性能总览动画](https://self-context.github.io/static/media/showcase_zh.gif)](https://self-context.github.io/static/media/showcase_zh.mp4)
+[![Self-Context 核心导览短片：两难困境、自管理机制与实测表现](https://self-context.github.io/static/media/showcase_zh.gif)](https://self-context.github.io/static/media/showcase_zh.mp4)
 
 ## 快速开始
 
