@@ -48,7 +48,23 @@ def arguments(argv=None):
     parser.add_argument(
         "--max-output-tokens",
         type=int,
-        help="Required fallback output limit for an Anthropic provider",
+        help=(
+            "Fallback output limit (required for Anthropic; optional ceiling "
+            "for OpenAI)"
+        ),
+    )
+    parser.add_argument(
+        "--no-delivery-guard",
+        action="store_true",
+        help="Disable delivery guard so harness max_tokens forwards unchanged",
+    )
+    parser.add_argument(
+        "--upstream-stream",
+        action="store_true",
+        help=(
+            "Stream upstream OpenAI completions internally to avoid idle "
+            "read timeouts"
+        ),
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8420)
@@ -104,6 +120,11 @@ def environment(args, root: Path) -> dict:
             "SELF_CONTEXT_UPSTREAM_TIMEOUT",
             "SELF_CONTEXT_UPSTREAM_RETRIES",
             "SELF_CONTEXT_UPSTREAM_EXTRA",
+            "SELF_CONTEXT_UPSTREAM_STREAM",
+            "SELF_CONTEXT_SSE_KEEPALIVE",
+            "SELF_CONTEXT_DELIVERY_GUARD",
+            "SELF_CONTEXT_DELIVERY_RETRIES",
+            "SELF_CONTEXT_UPSTREAM_MAX",
         )
         if name in os.environ
     }
@@ -135,8 +156,16 @@ def environment(args, root: Path) -> dict:
             "SLA_BASELINE_DIR": str(root / "benchmarks/baselines/sla"),
         }
     )
+    if args.no_delivery_guard:
+        env["SELF_CONTEXT_DELIVERY_GUARD"] = "0"
+    if args.upstream_stream:
+        env["SELF_CONTEXT_UPSTREAM_STREAM"] = "1"
     if args.max_output_tokens is not None:
-        env["SELF_CONTEXT_ANTHROPIC_MAX_TOKENS"] = str(args.max_output_tokens)
+        env["SELF_CONTEXT_MAX_OUTPUT_TOKENS"] = str(args.max_output_tokens)
+        if args.provider == "anthropic":
+            env["SELF_CONTEXT_ANTHROPIC_MAX_TOKENS"] = str(
+                args.max_output_tokens
+            )
     return env
 
 
@@ -189,6 +218,10 @@ def run(argv=None):
         "context_window": args.context_window,
         "max_output_tokens": args.max_output_tokens,
     }
+    if args.no_delivery_guard:
+        manifest["delivery_guard"] = False
+    if args.upstream_stream:
+        manifest["upstream_stream"] = True
     if args.dry_run:
         print(
             json.dumps(

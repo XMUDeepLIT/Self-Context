@@ -26,6 +26,10 @@ _CTX_ERR = re.compile(
     r"maximum context length of (\d+) tokens.*?(\d+) tokens from the input",
     re.DOTALL,
 )
+_CTX_ERR_MESSAGES = re.compile(
+    r"maximum context length is (\d+) tokens.*?\((\d+) in the messages",
+    re.DOTALL,
+)
 
 _GEN_KEYS = (
     "chat_template_kwargs",
@@ -42,7 +46,8 @@ _GEN_KEYS = (
 
 def ctx_room(exc_text: str) -> int | None:
     """Extract remaining output-token room from a context-length error."""
-    match = _CTX_ERR.search(exc_text or "")
+    text = exc_text or ""
+    match = _CTX_ERR.search(text) or _CTX_ERR_MESSAGES.search(text)
     return (int(match.group(1)) - int(match.group(2)) - 64) if match else None
 
 

@@ -120,3 +120,44 @@ def test_resume_accepts_only_removed_legacy_metadata(tmp_path):
             serving.prepare_logs(args, {**manifest, key: value})
     with pytest.raises(ValueError, match="differ"):
         serving.prepare_logs(args, {**manifest, "unrecognized_setting": True})
+
+
+def test_openai_gateway_delivery_guard_and_output_limit_controls(
+    tmp_path, monkeypatch
+):
+    from self_context.engine.proxy.settings import ContextSettings
+    from self_context.gateway import GatewayConfig
+
+    # 1. Default OpenAI launch: delivery_guard stays active and upstream has no
+    # output token ceiling so <graph> blocks do not eat deliverable budget.
+    default_args = serving.arguments(argv(tmp_path))
+    default_env = serving.environment(default_args, tmp_path)
+    default_cfg = GatewayConfig.from_environment(default_env)
+    assert default_cfg.context_settings.delivery.enabled is True
+    assert default_cfg.max_tokens is None
+
+    # 2. Caller environment opt-out (SELF_CONTEXT_DELIVERY_GUARD=0) survives.
+    monkeypatch.setenv("SELF_CONTEXT_DELIVERY_GUARD", "0")
+    monkeypatch.setenv("SELF_CONTEXT_UPSTREAM_TIMEOUT", "1800")
+    env_opt_out = serving.environment(
+        serving.arguments(argv(tmp_path, "--max-output-tokens", "16384")),
+        tmp_path,
+    )
+    parsed_settings = ContextSettings.from_environment(env_opt_out)
+    parsed_cfg = GatewayConfig.from_environment(env_opt_out)
+    assert env_opt_out["SELF_CONTEXT_DELIVERY_GUARD"] == "0"
+    assert parsed_settings.delivery.enabled is False
+    assert env_opt_out["SELF_CONTEXT_UPSTREAM_TIMEOUT"] == "1800"
+    assert env_opt_out["SELF_CONTEXT_MAX_OUTPUT_TOKENS"] == "16384"
+    assert "SELF_CONTEXT_ANTHROPIC_MAX_TOKENS" not in env_opt_out
+    assert parsed_cfg.max_tokens == 16384
+
+    # 3. Explicit CLI flags (--no-delivery-guard and --upstream-stream).
+    monkeypatch.delenv("SELF_CONTEXT_DELIVERY_GUARD", raising=False)
+    cli_args = serving.arguments(
+        argv(tmp_path, "--no-delivery-guard", "--upstream-stream")
+    )
+    cli_env = serving.environment(cli_args, tmp_path)
+    cli_cfg = GatewayConfig.from_environment(cli_env)
+    assert cli_cfg.context_settings.delivery.enabled is False
+    assert cli_cfg.upstream_stream is True

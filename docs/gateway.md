@@ -40,7 +40,9 @@ provider key; `SELF_CONTEXT_UPSTREAM_KEY` can override it.
 | `--provider` | `openai`; also accepts `anthropic` |
 | `--method` | `self-context`; also `vanilla`, `sla`, `graph-only`, `fold-only`, `flat-xml` |
 | `--context-window` | 262144; must be positive |
-| `--max-output-tokens` | Positive fallback; required for Anthropic |
+| `--max-output-tokens` | Positive fallback/ceiling; required for `anthropic`, optional ceiling for `openai` |
+| `--no-delivery-guard` | Disable `delivery_guard` (`SELF_CONTEXT_DELIVERY_GUARD=0`) and forward harness `max_tokens` unchanged |
+| `--upstream-stream` | Stream OpenAI provider completions internally (`SELF_CONTEXT_UPSTREAM_STREAM=1`) to avoid idle read timeouts on long reasoning turns |
 | `--host`, `--port` | `127.0.0.1`, 8420; non-loopback binds require `GATEWAY_API_KEY` |
 | `--dry-run` | Print configuration without requests, log creation or server startup |
 | `--resume` | Append only to a compatible stopped run with matching manifest |
@@ -51,9 +53,17 @@ requires an owned, non-symlink directory, an identical gateway manifest and no
 live checkpoint owner. The CLI derives these paths and selects the context
 profile; see [trajectories](trajectories.md) for semantic engine settings.
 
-Anthropic requires a positive `SELF_CONTEXT_ANTHROPIC_MAX_TOKENS` as the fallback
-for core calls without an explicit limit. Per-request limits take precedence.
-Provider URLs include `/v1`; transports append `chat/completions` or `messages`.
+Anthropic requires a positive `SELF_CONTEXT_ANTHROPIC_MAX_TOKENS` (or
+`SELF_CONTEXT_MAX_OUTPUT_TOKENS`) as the fallback for core calls without an
+explicit limit. On OpenAI providers, upstream generation is deliberately
+uncapped by default when `delivery_guard` is active so `<graph>` operations and
+reasoning tokens do not consume the harness's deliverable token budget (the
+gateway strips `<graph>` first and then token-caps the deliverable reply); pass
+`--max-output-tokens` (exported as `SELF_CONTEXT_MAX_OUTPUT_TOKENS`) to set an
+optional upstream safety ceiling, or `--no-delivery-guard`
+(`SELF_CONTEXT_DELIVERY_GUARD=0`) to forward the harness budget directly.
+Per-request limits take precedence. Provider URLs include `/v1`; transports
+append `chat/completions` or `messages`.
 
 Harness SDK base URLs differ:
 
@@ -163,8 +173,14 @@ Method streams and other protocol combinations buffer a non-stream provider
 response before emitting harness SSE. OpenAI SSE includes role, text, tool calls,
 finish reason, and `[DONE]`. A terminal usage-only chunk requires explicit
 `stream_options.include_usage=true`. Anthropic SSE includes its required usage,
-message, content-block, tool-input, thinking, and signature events. Buffered
-failures return HTTP errors before SSE starts.
+message, content-block, tool-input, thinking, and signature events. Immediate
+buffered failures return HTTP errors before SSE starts; if a buffered
+`stream=true` turn runs longer than `SELF_CONTEXT_SSE_KEEPALIVE` (default `15`
+seconds; `0` disables), the gateway emits periodic `: keepalive` SSE comment
+heartbeats until generation finishes so clients and proxies do not hit idle read
+timeouts. For multi-minute reasoning models on OpenAI-compatible servers, enable
+`--upstream-stream` (`SELF_CONTEXT_UPSTREAM_STREAM=1`) so the upstream leg also
+streams token-by-token internally before `<graph>` stripping.
 
 ## Recording and observability
 

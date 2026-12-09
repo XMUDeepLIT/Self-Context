@@ -33,14 +33,16 @@ self-context-gateway --upstream https://api.anthropic.com/v1 \
 | `--provider` | 默认为 `openai`；可选 `anthropic` |
 | `--method` | 默认为 `self-context`；可选 `vanilla`、`sla`、`graph-only`、`fold-only`、`flat-xml` |
 | `--context-window` | 默认为 `262144`；必须为正整数 |
-| `--max-output-tokens` | 正整数回退上限；`anthropic` 提供商必填 |
+| `--max-output-tokens` | 正整数回退/安全上限；`anthropic` 提供商必填，`openai` 提供商可选作为上游生成上限 |
+| `--no-delivery-guard` | 禁用 `delivery_guard`（`SELF_CONTEXT_DELIVERY_GUARD=0`），原样透传客户端 `max_tokens` |
+| `--upstream-stream` | 对 OpenAI 上游启用内部流式拉取与聚合（`SELF_CONTEXT_UPSTREAM_STREAM=1`），避免长思维链回合触发空闲读超时 |
 | `--host`, `--port` | 默认为 `127.0.0.1`、`8420`；监听非回环地址时必须设置 `GATEWAY_API_KEY` |
 | `--dry-run` | 仅打印解析后的配置，不发起请求、不创建日志目录、不启动监听服务 |
 | `--resume` | 仅允许在配置清单一致且原进程已停止的兼容运行目录上断点续写 |
 
 每次全新运行请指定全新的日志目录。运行过程中该目录会生成 `gateway.json`、`trace.jsonl`、`trace.full.jsonl.gz`、`wire/` 与 `sessions.pkl`。断点恢复（`--resume`）要求目录归属当前用户、非符号链接、网关配置清单完全一致且不存在活跃的检查点写入者。CLI 会自动派生上述路径并设置对应的 `ContextProfile`；底层引擎语义参数详见[轨迹与日志](trajectories.md)。
 
-Anthropic 上游要求配置正整数 `SELF_CONTEXT_ANTHROPIC_MAX_TOKENS`，作为未显式携带生成上限的内部调用的回退值（单次请求显式指定的上限优先级更高）。上游 URL 以 `/v1` 结尾，传输层会自动拼接 `chat/completions` 或 `messages`。
+Anthropic 上游要求配置正整数 `SELF_CONTEXT_ANTHROPIC_MAX_TOKENS`（或 `SELF_CONTEXT_MAX_OUTPUT_TOKENS`），作为未显式携带生成上限的内部调用的回退值。对接 OpenAI 上游时，`delivery_guard` 默认刻意放开上游 `max_tokens`，确保 `<graph>` 图操作与推理 token 不会挤占客户端有效交付预算（网关在收到回复后先剥离 `<graph>` 块，再对剩余交付内容按客户端 `max_tokens` 限流）；如需显式设定上游安全上限，可传入 `--max-output-tokens`（导出为 `SELF_CONTEXT_MAX_OUTPUT_TOKENS`），或使用 `--no-delivery-guard`（`SELF_CONTEXT_DELIVERY_GUARD=0`）直接透传客户端上限。单次请求显式指定的上限优先级更高。上游 URL 以 `/v1` 结尾，传输层会自动拼接 `chat/completions` 或 `messages`。
 
 不同客户端 SDK 的 `base_url` 写法略有区别（Anthropic SDK 会自行拼接 `/v1/messages`）：
 
@@ -98,7 +100,7 @@ OpenAI 后端复用核心上游客户端处理对话、原始载荷与流式请�
 
 OpenAI 到 OpenAI 的原生透传模式直接转发上游 SSE 字节流，同时增量累积消息片段以用于会话前缀匹配与用量统计：HTTP 状态错误在发出响应头之前拦截；客户端断开连接会立即关闭上游响应；未完成的半截流会被标记为不完整且不注册到已完成对话前缀索引中；响应头发出后的读取异常会转换为安全的 OpenAI SSE 错误事件。
 
-启用上下文自管理策略的流式请求及其他跨协议组合会先缓冲完整的非流式上游响应，再向客户端发出符合目标协议规范的 SSE 事件流：OpenAI SSE 依次发出角色、文本、工具调用、结束原因与 `[DONE]`（仅当请求显式声明 `stream_options.include_usage=true` 时才额外追加末尾独立用量块）；Anthropic SSE 则发出完整的用量、消息、内容块、工具输入、`thinking` 与签名事件。缓冲阶段若发生上游错误，会在启动 SSE 之前直接返回对应 HTTP 状态码。
+启用上下文自管理策略的流式请求及其他跨协议组合会先缓冲完整的上游响应并完成 `<graph>` 剥离与交付校验，再向客户端发出符合目标协议规范的 SSE 事件流：OpenAI SSE 依次发出角色、文本、工具调用、结束原因与 `[DONE]`（仅当请求显式声明 `stream_options.include_usage=true` 时才额外追加末尾独立用量块）；Anthropic SSE 则发出完整的用量、消息、内容块、工具输入、`thinking` 与签名事件。短耗时缓冲阶段若发生上游错误，会在启动 SSE 之前直接返回对应 HTTP 状态码；当缓冲 `stream=true` 回合耗时超过 `SELF_CONTEXT_SSE_KEEPALIVE`（默认 `15` 秒，设为 `0` 可关闭）时，网关会周期性发送标准 `: keepalive` SSE 注释心跳帧直至生成完成，防止客户端 SDK 或反向代理触发空闲读超时。对接长思维链推理模型时，可同时开启 `--upstream-stream`（`SELF_CONTEXT_UPSTREAM_STREAM=1`），使网关到上游段也在内部按流式分片接收后再聚合剥离 `<graph>`。
 
 ## 报文录制与可观测性
 

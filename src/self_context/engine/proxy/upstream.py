@@ -13,6 +13,7 @@ import httpx
 
 from .ptypes import UpstreamReply
 from .settings import RuntimeSettings, current_settings
+from .sse import assemble_sse
 
 
 def _with_priority(headers: dict, priority: str | None = None) -> dict:
@@ -63,11 +64,17 @@ class Upstream:
         model: str | None = None,
         timeout: float | None = None,
         runtime: RuntimeSettings | None = None,
+        stream: bool | None = None,
     ) -> None:
         """Configure model transport and retain a fixed retry policy."""
         runtime = runtime or current_settings().runtime
         self.priority = runtime.upstream_priority
         self.retries = runtime.upstream_retries
+        self.stream = (
+            os.environ.get("SELF_CONTEXT_UPSTREAM_STREAM") == "1"
+            if stream is None
+            else bool(stream)
+        )
         # Must not be shorter than the harness's own read deadline: a proxy
         # timeout on a
         # long thinking turn surfaces to the harness as an error the direct path
@@ -146,8 +153,113 @@ class Upstream:
             await asyncio.sleep(min(60, 2**attempt))
         raise UpstreamError("unreachable")
 
+    async def _send_stream_as_json(
+        self, body: dict, *, headers: dict | None = None
+    ) -> tuple[int, dict | str]:
+        """Stream an upstream completion internally to avoid idle timeouts."""
+        send_body = dict(body, stream=True)
+        if "stream_options" not in send_body:
+            send_body["stream_options"] = {"include_usage": True}
+        req_headers = self._headers() if headers is None else headers
+        retries = self.retries
+        for attempt in range(retries + 1):
+            try:
+                async with self._client.stream(
+                    "POST",
+                    f"{self.base_url}/chat/completions",
+                    json=send_body,
+                    headers=req_headers,
+                ) as response:
+                    status = response.status_code
+                    raw_bytes = b"".join(
+                        [chunk async for chunk in response.aiter_bytes()]
+                    )
+                    content_type = response.headers.get(
+                        "content-type", ""
+                    ).lower()
+            # Cancellation is a BaseException, outside this retry boundary.
+            # pylint: disable-next=broad-exception-caught
+            except Exception as exc:
+                if attempt >= retries:
+                    raise UpstreamError(f"{type(exc).__name__}: {exc}") from exc
+            else:
+                if status >= 500 or status == 429:
+                    if attempt >= retries:
+                        text = raw_bytes.decode("utf-8", "replace")
+                        return status, text
+                elif status >= 400 or "text/event-stream" not in content_type:
+                    text = raw_bytes.decode("utf-8", "replace")
+                    try:
+                        return status, json.loads(text)
+                    except ValueError:
+                        return status, text
+                else:
+                    parsed = assemble_sse(raw_bytes)
+                    if parsed["error_events"]:
+                        err_msg = json.dumps(parsed["error_events"][0])
+                        if attempt >= retries:
+                            raise UpstreamError(
+                                f"upstream stream error: {err_msg[:400]}"
+                            )
+                    else:
+                        first = next(
+                            (
+                                ev
+                                for ev in parsed["events"]
+                                if isinstance(ev, dict)
+                            ),
+                            {},
+                        )
+                        finish = next(
+                            (
+                                choice.get("finish_reason")
+                                for choice in reversed(parsed["choices"])
+                                if choice.get("finish_reason")
+                            ),
+                            None,
+                        )
+                        assembled = parsed["message"]
+                        msg: dict[str, Any] = {
+                            "role": "assistant",
+                            "content": assembled["content"],
+                        }
+                        if assembled.get("reasoning_content"):
+                            msg["reasoning_content"] = assembled[
+                                "reasoning_content"
+                            ]
+                        if assembled.get("tool_calls"):
+                            msg["tool_calls"] = assembled["tool_calls"]
+                        usage = parsed["usage"] or {
+                            "prompt_tokens": 0,
+                            "completion_tokens": 0,
+                            "total_tokens": 0,
+                        }
+                        return 200, {
+                            "id": first.get("id", "chatcmpl-stream"),
+                            "object": "chat.completion",
+                            "created": first.get("created", 0),
+                            "model": first.get("model", body.get("model")),
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "message": msg,
+                                    "finish_reason": finish
+                                    or (
+                                        "tool_calls"
+                                        if assembled.get("tool_calls")
+                                        else "stop"
+                                    ),
+                                }
+                            ],
+                            "usage": usage,
+                        }
+            await asyncio.sleep(min(60, 2**attempt))
+        raise UpstreamError("unreachable")
+
     async def raw(self, body: dict) -> tuple[int, dict | str]:
         """Post an unchanged body and return status with JSON or raw text."""
+        if self.stream and not body.get("stream"):
+            return await self._send_stream_as_json(body)
         response = await self._send(body)
         try:
             return response.status_code, response.json()
@@ -193,14 +305,29 @@ class Upstream:
             body.update(self.extra)
         if extra:
             body.update(extra)
-        r = await self._send(body, headers=self._headers())
-        if r.status_code >= 500 or r.status_code == 429:
-            raise UpstreamError(f"upstream {r.status_code}: {r.text[:400]}")
-        if r.status_code >= 400:
-            err = UpstreamError(f"upstream {r.status_code}: {r.text[:400]}")
-            err.request_body = body  # retain the rejected request in the trace
-            raise err
-        data = r.json()
+        if self.stream:
+            status, payload = await self._send_stream_as_json(
+                body, headers=self._headers()
+            )
+            if status >= 500 or status == 429:
+                raise UpstreamError(f"upstream {status}: {str(payload)[:400]}")
+            if status >= 400:
+                err = UpstreamError(f"upstream {status}: {str(payload)[:400]}")
+                err.request_body = body
+                raise err
+            if not isinstance(payload, dict):
+                raise UpstreamError("Model provider returned invalid JSON")
+            data = payload
+        else:
+            r = await self._send(body, headers=self._headers())
+            if r.status_code >= 500 or r.status_code == 429:
+                raise UpstreamError(f"upstream {r.status_code}: {r.text[:400]}")
+            if r.status_code >= 400:
+                err = UpstreamError(f"upstream {r.status_code}: {r.text[:400]}")
+                # retain the rejected request in the trace
+                err.request_body = body
+                raise err
+            data = r.json()
         choice = (data.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
         usage = data.get("usage") or {}

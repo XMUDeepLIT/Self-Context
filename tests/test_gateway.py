@@ -351,3 +351,245 @@ def test_native_method_tools_cross_both_boundaries(
             assert session.graph.nodes["b1"].content == "Evidence"
 
     run(scenario())
+
+
+def test_default_uncapped_strips_graph_before_capping_and_opt_in_ceiling(
+    tmp_path,
+):
+    seen_default = []
+    long_graph = (
+        '<graph><node op="add" id="b1" type="finding" parents="g">'
+        + ("graph-detail " * 80)
+        + "</node></graph>"
+    )
+    prose = "deliverable-" * 20
+
+    def serve_default(request):
+        body = json.loads(request.content)
+        seen_default.append(body)
+        reply = openai_reply()
+        reply["choices"][0]["message"]["content"] = long_graph + prose
+        return httpx.Response(200, json=reply)
+
+    default_app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(tokenizer_path=str(tmp_path)),
+                runtime=RuntimeSettings(upstream_retries=0),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            default_mode="self_context",
+            trace_path=str(tmp_path / "default_trace"),
+        ),
+        transport=httpx.MockTransport(serve_default),
+    )
+
+    seen_capped = []
+
+    def serve_capped(request):
+        body = json.loads(request.content)
+        seen_capped.append(body)
+        if body.get("max_tokens") == 16384:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "message": (
+                            "This model's maximum context length is 65536 "
+                            "tokens. However, you requested 71384 tokens "
+                            "(55000 in the messages, 16384 in the completion)."
+                        )
+                    }
+                },
+            )
+        reply = openai_reply()
+        reply["choices"][0]["message"]["content"] = long_graph + "short"
+        return httpx.Response(200, json=reply)
+
+    capped_app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(tokenizer_path=str(tmp_path)),
+                runtime=RuntimeSettings(upstream_retries=0),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            max_tokens=16384,
+            default_mode="self_context",
+            trace_path=str(tmp_path / "capped_trace"),
+        ),
+        transport=httpx.MockTransport(serve_capped),
+    )
+
+    async def scenario():
+        async with (
+            default_app.router.lifespan_context(default_app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=default_app),
+                base_url="http://local",
+            ) as client,
+        ):
+            req = dict(request_body("openai"), max_tokens=10)
+            resp = await client.post("/v1/chat/completions", json=req)
+            assert resp.status_code == 200, resp.text
+            assert "max_tokens" not in seen_default[0]
+            content = resp.json()["choices"][0]["message"]["content"]
+            assert "<graph>" not in content
+            assert content.startswith("deliverable-")
+            assert len(content) <= 40
+            sid = resp.headers["x-self-context-session"]
+            assert "b1" in default_app.state.store.get(sid).graph.nodes
+
+        async with (
+            capped_app.router.lifespan_context(capped_app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=capped_app),
+                base_url="http://local",
+            ) as client,
+        ):
+            req = dict(request_body("openai"), max_tokens=4096)
+            resp = await client.post("/v1/chat/completions", json=req)
+            assert resp.status_code == 200, resp.text
+            assert [b.get("max_tokens") for b in seen_capped] == [16384, 10472]
+            assert resp.json()["choices"][0]["message"]["content"] == "short"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("harness", ["openai", "anthropic"])
+def test_buffered_stream_emits_keepalive_heartbeats_on_slow_turns(
+    harness, tmp_path
+):
+    from self_context.engine.proxy.sse import assemble_sse
+
+    class SlowTransport(httpx.AsyncBaseTransport):
+
+        async def handle_async_request(self, request):
+            await asyncio.sleep(0.08)
+            reply = openai_reply()
+            reply["choices"][0]["message"]["content"] = (
+                '<graph><node op="add" id="k1" parents="g">kept</node>'
+                "</graph>hello"
+            )
+            return httpx.Response(200, json=reply)
+
+    app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(enabled=False),
+                runtime=RuntimeSettings(upstream_retries=0),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            default_mode="self_context",
+            stream_keepalive=0.02,
+            trace_path=str(tmp_path / "slow_trace"),
+        ),
+        transport=SlowTransport(),
+    )
+
+    async def scenario():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://local"
+            ) as client,
+        ):
+            path = (
+                "/v1/chat/completions"
+                if harness == "openai"
+                else "/v1/messages"
+            )
+            resp = await client.post(
+                path, json=dict(request_body(harness), stream=True)
+            )
+            assert resp.status_code == 200, resp.text
+            assert ": keepalive\n\n" in resp.text
+            assert "<graph>" not in resp.text
+            sid = resp.headers["x-self-context-session"]
+            assert app.state.store.get(sid).graph.nodes["k1"].content == "kept"
+            if harness == "openai":
+                parsed = assemble_sse(resp.content)
+                assert parsed["message"]["content"] == "hello"
+                assert parsed["done_observed"] is True
+            else:
+                assert '"text": "hello"' in resp.text or '"text":"hello"' in (
+                    resp.text
+                )
+                assert "message_stop" in resp.text
+
+    run(scenario())
+
+
+def test_openai_upstream_stream_assembly_strips_graph_and_preserves_tools(
+    tmp_path,
+):
+    seen = []
+
+    def serve_sse(request):
+        body = json.loads(request.content)
+        seen.append(body)
+        assert body["stream"] is True
+        assert body["stream_options"] == {"include_usage": True}
+        sse_frames = (
+            'data: {"id":"cmpl-s1","created":1,"model":"actual",'
+            '"choices":[{"index":0,"delta":{"role":"assistant",'
+            '"reasoning_content":"think",'
+            '"content":"<graph><node op=\\"add\\" id=\\"s1\\" parents=\\"g\\">'
+            'streamed</node></graph>"}}]}\n\n'
+            'data: {"id":"cmpl-s1","created":1,"model":"actual",'
+            '"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,'
+            '"id":"tool_1","type":"function","function":{"name":"lookup",'
+            '"arguments":"{\\"q\\":\\"ok\\"}"}}]},"finish_reason":"tool_calls"}]}\n\n'
+            'data: {"id":"cmpl-s1","created":1,"model":"actual","choices":[],'
+            '"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18}}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(
+            200,
+            text=sse_frames,
+            headers={"content-type": "text/event-stream"},
+        )
+
+    app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(tokenizer_path=str(tmp_path)),
+                runtime=RuntimeSettings(upstream_retries=0),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            upstream_stream=True,
+            default_mode="self_context",
+            trace_path=str(tmp_path / "upstream_stream_trace"),
+        ),
+        transport=httpx.MockTransport(serve_sse),
+    )
+
+    async def scenario():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://local"
+            ) as client,
+        ):
+            resp = await client.post(
+                "/v1/chat/completions", json=request_body("openai", True)
+            )
+            assert resp.status_code == 200, resp.text
+            payload = resp.json()
+            msg = payload["choices"][0]["message"]
+            assert "<graph>" not in (msg.get("content") or "")
+            assert msg["tool_calls"][0]["function"]["arguments"] == '{"q":"ok"}'
+            assert payload["usage"]["completion_tokens"] == 7
+            sid = resp.headers["x-self-context-session"]
+            assert (
+                app.state.store.get(sid).graph.nodes["s1"].content == "streamed"
+            )
+
+    run(scenario())
