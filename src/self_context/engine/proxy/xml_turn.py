@@ -20,6 +20,7 @@ from .delivery import delivery_guard_enabled, delivery_max_retries
 from .ptypes import Commit, TurnResult
 from .rewrite import ContextRewriter
 from .turn_helpers import (
+    accumulate_turn_usage,
     generation_extras,
     requires_tool_call,
     split_review_ops,
@@ -223,6 +224,9 @@ async def xml_turn(
         body = commit.text.strip()
         if not body.lower().startswith(label.lower() + ":"):
             commit = Commit(text=f"{label}: {body}")
+
+    if len(raws) > 1:
+        accumulate_turn_usage(reply, None, raws)
 
     result = TurnResult(
         commit=commit,

@@ -4,23 +4,9 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from self_context.engine.proxy.turn_helpers import sum_usage_counters
 
-def sum_counters(mappings: list[dict]) -> dict:
-    """Sum numeric accounting leaves while retaining provider metadata."""
-    result = {}
-    keys = {key for mapping in mappings for key in mapping}
-    for key in keys:
-        values = [mapping[key] for mapping in mappings if key in mapping]
-        if all(isinstance(value, dict) for value in values):
-            result[key] = sum_counters(values)
-        elif all(
-            isinstance(value, int) and not isinstance(value, bool)
-            for value in values
-        ):
-            result[key] = sum(values)
-        else:
-            result[key] = deepcopy(values[-1])
-    return result
+sum_counters = sum_usage_counters
 
 
 def restore_usage_details(payload: dict, raws: list) -> dict:

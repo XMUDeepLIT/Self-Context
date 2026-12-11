@@ -502,11 +502,7 @@ class _GatewayRuntime:
                 result.mode, result.session_id, result.session_match
             )
         )
-        if (
-            status < 400
-            and result is not None
-            and (wire != "openai" or self.backend.protocol != "openai")
-        ):
+        if status < 400 and result is not None:
             payload = reconcile_stop(
                 restore_usage_details(payload, result.upstream_raws)
             )

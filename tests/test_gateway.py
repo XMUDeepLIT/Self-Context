@@ -593,3 +593,304 @@ def test_openai_upstream_stream_assembly_strips_graph_and_preserves_tools(
             )
 
     run(scenario())
+
+
+def test_openai_to_openai_preserves_usage_details_and_reconciles_stop(tmp_path):
+    from self_context.traces import check_full_trace
+
+    calls = 0
+
+    def serve_self_context(request):
+        nonlocal calls
+        calls += 1
+        reply = openai_reply()
+        if calls == 1:
+            # First call triggers delivery_guard "empty" retry.
+            reply["choices"][0]["message"]["content"] = ""
+            reply["usage"] = {
+                "prompt_tokens": 10000,
+                "completion_tokens": 500,
+                "total_tokens": 10500,
+                "prompt_tokens_details": {"cached_tokens": 8000},
+                "completion_tokens_details": {"reasoning_tokens": 400},
+            }
+            return httpx.Response(200, json=reply)
+        reply["choices"][0]["message"]["content"] = (
+            '<graph><node op="add" id="u1" parents="g">fact</node></graph>'
+            + ("deliverable " * 30)
+        )
+        reply["self_context_stop"] = {"stop_sequence": "END"}
+        reply["usage"] = {
+            "prompt_tokens": 10600,
+            "completion_tokens": 300,
+            "total_tokens": 10900,
+            "prompt_tokens_details": {"cached_tokens": 9500},
+            "completion_tokens_details": {"reasoning_tokens": 200},
+        }
+        return httpx.Response(200, json=reply)
+
+    full_trace = tmp_path / "sc.full.jsonl.gz"
+    app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(tokenizer_path=str(tmp_path)),
+                runtime=RuntimeSettings(
+                    upstream_retries=0, full_trace_path=str(full_trace)
+                ),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            default_mode="self_context",
+            trace_path=str(tmp_path / "sc_trace.jsonl"),
+        ),
+        transport=httpx.MockTransport(serve_self_context),
+    )
+
+    async def scenario():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://local"
+            ) as client,
+        ):
+            req = dict(request_body("openai"), max_tokens=8)
+            resp = await client.post("/v1/chat/completions", json=req)
+            assert resp.status_code == 200, resp.text
+            payload = resp.json()
+            assert payload["choices"][0]["finish_reason"] == "length"
+            assert "self_context_stop" not in payload
+            assert payload["usage"] == {
+                "prompt_tokens": 20600,
+                "completion_tokens": 800,
+                "total_tokens": 21400,
+                "prompt_tokens_details": {"cached_tokens": 17500},
+                "completion_tokens_details": {"reasoning_tokens": 600},
+            }
+
+    run(scenario())
+    trace_report = check_full_trace(full_trace)
+    assert trace_report["status"] == "PASS", trace_report
+    assert trace_report["upstream_calls"] == 2
+    assert trace_report["prompt_tokens"] == 20600
+    assert trace_report["completion_tokens"] == 800
+
+
+def test_passthrough_retries_and_flat_xml_repairs_sum_usage_details(tmp_path):
+    from self_context.engine.proxy.adapters import parse_openai_request
+    from self_context.engine.proxy.pipeline import run_turn
+    from self_context.engine.proxy.record import Recorder
+    from self_context.engine.proxy.session import SessionStore
+    from self_context.engine.proxy.settings import use_settings
+    from self_context.traces import check_full_trace
+
+    # 1) passthrough_openai retry + failed second retry (must not double-count)
+    pt_calls = 0
+
+    def serve_passthrough(request):
+        nonlocal pt_calls
+        pt_calls += 1
+        reply = openai_reply()
+        if pt_calls == 1:
+            reply["choices"][0]["message"]["content"] = ""
+            reply["usage"] = {
+                "prompt_tokens": 100,
+                "completion_tokens": 10,
+                "total_tokens": 110,
+                "prompt_tokens_details": {"cached_tokens": 80},
+                "completion_tokens_details": {"reasoning_tokens": 7},
+            }
+            return httpx.Response(200, json=reply)
+        if pt_calls == 2:
+            reply["choices"][0]["message"]["content"] = "fixed"
+            reply["usage"] = {
+                "prompt_tokens": 120,
+                "completion_tokens": 20,
+                "total_tokens": 140,
+                "prompt_tokens_details": {"cached_tokens": 90},
+                "completion_tokens_details": {"reasoning_tokens": 13},
+            }
+            return httpx.Response(200, json=reply)
+        if pt_calls == 3:
+            reply["choices"][0]["message"]["content"] = ""
+            reply["usage"] = {
+                "prompt_tokens": 50,
+                "completion_tokens": 5,
+                "total_tokens": 55,
+                "prompt_tokens_details": {"cached_tokens": 40},
+            }
+            return httpx.Response(200, json=reply)
+        return httpx.Response(500, text="server error")
+
+    pt_full = tmp_path / "pt.full.jsonl.gz"
+    pt_app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(
+                    tokenizer_path=str(tmp_path), retries=2
+                ),
+                runtime=RuntimeSettings(
+                    upstream_retries=0, full_trace_path=str(pt_full)
+                ),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            default_mode="passthrough",
+            trace_path=str(tmp_path / "pt_trace.jsonl"),
+        ),
+        transport=httpx.MockTransport(serve_passthrough),
+    )
+
+    # 2) flat_xml multi-call repair exported over Anthropic wire
+    xml_calls = 0
+
+    def serve_xml(request):
+        nonlocal xml_calls
+        xml_calls += 1
+        reply = openai_reply()
+        if xml_calls == 1:
+            reply["choices"][0]["message"]["content"] = ""
+            reply["usage"] = {
+                "prompt_tokens": 400,
+                "completion_tokens": 20,
+                "total_tokens": 420,
+                "prompt_tokens_details": {"cached_tokens": 300},
+            }
+            return httpx.Response(200, json=reply)
+        reply["choices"][0]["message"]["content"] = "<commit>done</commit>"
+        reply["usage"] = {
+            "prompt_tokens": 450,
+            "completion_tokens": 15,
+            "total_tokens": 465,
+            "prompt_tokens_details": {"cached_tokens": 350},
+        }
+        return httpx.Response(200, json=reply)
+
+    xml_app = create_app(
+        GatewayConfig(
+            context_settings=ContextSettings(
+                delivery=DeliverySettings(tokenizer_path=str(tmp_path)),
+                runtime=RuntimeSettings(upstream_retries=0),
+            ),
+            provider="openai",
+            base_url="http://up/v1",
+            model="actual",
+            default_mode="flat_xml",
+            trace_path=str(tmp_path / "xml_trace.jsonl"),
+        ),
+        transport=httpx.MockTransport(serve_xml),
+    )
+
+    async def scenario():
+        async with (
+            pt_app.router.lifespan_context(pt_app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=pt_app),
+                base_url="http://local",
+            ) as client,
+        ):
+            r1 = await client.post(
+                "/v1/chat/completions", json=request_body("openai")
+            )
+            assert r1.status_code == 200, r1.text
+            assert r1.json()["usage"] == {
+                "prompt_tokens": 220,
+                "completion_tokens": 30,
+                "total_tokens": 250,
+                "prompt_tokens_details": {"cached_tokens": 170},
+                "completion_tokens_details": {"reasoning_tokens": 20},
+            }
+            # Turn 2: call 3 returns empty, retry call 4 fails with HTTP 500 ->
+            # falls back to call 3 without double-counting call 3's usage.
+            r2 = await client.post(
+                "/v1/chat/completions", json=request_body("openai")
+            )
+            assert r2.status_code == 200, r2.text
+            assert r2.json()["usage"] == {
+                "prompt_tokens": 50,
+                "completion_tokens": 5,
+                "total_tokens": 55,
+                "prompt_tokens_details": {"cached_tokens": 40},
+            }
+
+        async with (
+            xml_app.router.lifespan_context(xml_app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=xml_app),
+                base_url="http://local",
+            ) as client,
+        ):
+            r_xml = await client.post(
+                "/v1/messages", json=request_body("anthropic")
+            )
+            assert r_xml.status_code == 200, r_xml.text
+            assert r_xml.json()["usage"] == {
+                "input_tokens": 200,
+                "output_tokens": 35,
+                "cache_read_input_tokens": 650,
+                "cache_creation_input_tokens": 0,
+            }
+
+        # 3) Direct run_turn(..., mode="passthrough") caps & preserves unmutated
+        # upstream_raws while retaining prompt_tokens_details on raw_openai.
+        settings = ContextSettings(
+            delivery=DeliverySettings(tokenizer_path=str(tmp_path)),
+            runtime=RuntimeSettings(upstream_retries=0),
+        )
+        with use_settings(settings):
+            req_direct = parse_openai_request(
+                dict(request_body("openai"), max_tokens=3)
+            )
+            req_direct.mode = "passthrough"
+            direct_reply = openai_reply()
+            direct_reply["choices"][0]["message"]["content"] = "word " * 30
+            direct_reply["usage"] = {
+                "prompt_tokens": 80,
+                "completion_tokens": 40,
+                "total_tokens": 120,
+                "prompt_tokens_details": {"cached_tokens": 60},
+            }
+
+            class SingleUpstream:
+
+                async def chat(self, messages, **kwargs):
+                    from self_context.engine.proxy.ptypes import UpstreamReply
+
+                    return UpstreamReply(
+                        text=direct_reply["choices"][0]["message"]["content"],
+                        prompt_tokens=80,
+                        completion_tokens=40,
+                        raw=direct_reply,
+                        request_body={"messages": messages},
+                    )
+
+            direct_res = await run_turn(
+                req_direct,
+                SessionStore(),
+                SingleUpstream(),
+                Recorder(str(tmp_path / "direct.jsonl")),
+                0,
+            )
+            assert "capped" in direct_res.delivery
+            assert (
+                direct_res.raw_openai["usage"]["prompt_tokens_details"][
+                    "cached_tokens"
+                ]
+                == 60
+            )
+            # Recorded upstream_raws[0] must remain the unmutated upstream reply
+            assert (
+                direct_res.upstream_raws[0]["choices"][0]["finish_reason"]
+                == "stop"
+            )
+            assert (
+                direct_res.raw_openai["choices"][0]["finish_reason"] == "length"
+            )
+
+    run(scenario())
+    pt_report = check_full_trace(pt_full)
+    assert pt_report["status"] == "PASS", pt_report
+    assert pt_report["upstream_calls"] == 3
+    assert pt_report["prompt_tokens"] == 270
+    assert pt_report["completion_tokens"] == 35

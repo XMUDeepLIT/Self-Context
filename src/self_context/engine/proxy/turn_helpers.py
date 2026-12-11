@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
+from copy import deepcopy
 
 from .ptypes import ProxyRequest
 from .settings import current_settings
@@ -80,18 +81,39 @@ def split_review_ops(ops: list[dict]) -> tuple[list[dict], set[int]]:
     return graph_ops, pinned_steps
 
 
+def sum_usage_counters(mappings: list[dict]) -> dict:
+    """Sum numeric accounting leaves while retaining provider metadata."""
+    result = {}
+    keys = {key for mapping in mappings for key in mapping}
+    for key in keys:
+        values = [mapping[key] for mapping in mappings if key in mapping]
+        if all(isinstance(value, dict) for value in values):
+            result[key] = sum_usage_counters(values)
+        elif all(
+            isinstance(value, int) and not isinstance(value, bool)
+            for value in values
+        ):
+            result[key] = sum(values)
+        else:
+            result[key] = deepcopy(values[-1])
+    return result
+
+
 def accumulate_turn_usage(reply, raw: dict | None, raws: list) -> None:
-    """Sum prompt and completion tokens across all upstream calls in a turn."""
-    prompt_total = sum(
-        int(((entry or {}).get("usage") or {}).get("prompt_tokens") or 0)
+    """Sum prompt, completion, and detail tokens across all calls in a turn."""
+    usages = [
+        entry["usage"]
         for entry in raws
-    )
-    completion_total = sum(
-        int(((entry or {}).get("usage") or {}).get("completion_tokens") or 0)
-        for entry in raws
-    )
-    if not prompt_total:
+        if isinstance(entry, dict)
+        and isinstance(entry.get("usage"), dict)
+        and entry["usage"]
+    ]
+    if not usages:
         return
+    prompt_total = sum(int(entry.get("prompt_tokens") or 0) for entry in usages)
+    completion_total = sum(
+        int(entry.get("completion_tokens") or 0) for entry in usages
+    )
     reply.prompt_tokens = prompt_total
     reply.completion_tokens = completion_total
     if raw is not None:
@@ -101,7 +123,19 @@ def accumulate_turn_usage(reply, raw: dict | None, raws: list) -> None:
             completion_tokens=completion_total,
             total_tokens=prompt_total + completion_total,
         )
-        usage.pop("prompt_tokens_details", None)
+        detail_fields = {
+            key
+            for entry in usages
+            for key, value in entry.items()
+            if key.endswith("_tokens_details") and isinstance(value, dict)
+        }
+        for key in list(usage):
+            if key.endswith("_tokens_details") and key not in detail_fields:
+                usage.pop(key, None)
+        for field in detail_fields:
+            usage[field] = sum_usage_counters(
+                [entry.get(field) or {} for entry in usages]
+            )
         raw["usage"] = usage
 
 

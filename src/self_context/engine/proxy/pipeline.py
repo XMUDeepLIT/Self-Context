@@ -12,6 +12,7 @@ attempt is recorded for audit traces, and dispatches to the selected mode:
 
 from __future__ import annotations
 
+import copy
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from .adapters import (
     conversation_from,
     openai_messages_for_passthrough,
 )
-from .delivery import delivery_guard_enabled, guarded_chat
+from .delivery import cap_message, delivery_guard_enabled, guarded_chat
 from .native_turn import run_self_context_turn
 from .openai_turn import passthrough_openai
 from .ptypes import ProxyRequest, TurnResult, UpstreamReply
@@ -98,7 +99,12 @@ async def run_turn(
             kwargs["max_tokens"] = max(requested_max, room)
             reply = await original_chat(*args, **kwargs)
         bodies.append(getattr(reply, "request_body", None))
-        raws.append(getattr(reply, "raw", None) or {"text": reply.text})
+        raw_reply = getattr(reply, "raw", None)
+        raws.append(
+            copy.deepcopy(raw_reply)
+            if isinstance(raw_reply, dict)
+            else (raw_reply or {"text": reply.text})
+        )
         return reply
 
     tracked_upstream = _TurnUpstream(chat)
@@ -129,6 +135,19 @@ async def run_turn(
             tools=req.oai_tools or None,
             tool_choice=req.tool_choice,
         )
+        raw = copy.deepcopy(reply.raw) if isinstance(reply.raw, dict) else None
+        if raw and raw.get("choices"):
+            choice = raw["choices"][0]
+            if cap_message(
+                choice.setdefault("message", {}), choice, req.max_tokens
+            ):
+                problems.append("capped")
+                first_msg = choice["message"]
+                reply.text, reply.tool_calls = (
+                    first_msg.get("content") or "",
+                    list(first_msg.get("tool_calls") or []),
+                )
+        accumulate_turn_usage(reply, raw, raws)
         commit = commit_from_upstream_calls(reply)
         result = TurnResult(
             commit=commit,
@@ -139,8 +158,7 @@ async def run_turn(
             n_ops=0,
         )
         result.delivery = problems
-        if problems:
-            accumulate_turn_usage(reply, None, raws)
+        result.raw_openai = raw
         result.upstream_bodies, result.upstream_raws = bodies, raws
         finalize_turn(req, store, session, recorder, result, t0)
         return result
